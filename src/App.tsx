@@ -23,14 +23,17 @@ import {
   deleteSubfolderById,
   deleteSubjectAndLectures,
   generateId,
-  getAllSubfolders,
   getPreferences,
   saveLecture,
   savePreferences,
   saveSubfolder,
   saveSubject,
 } from './db/database';
-import { seedInitialDataIfEmpty } from './db/seedData';
+import {
+  DEFAULT_SUBFOLDER_NAMES,
+  ensureDefaultSubfolders,
+  seedInitialDataIfEmpty,
+} from './db/seedData';
 import type {
   AppView,
   Lecture,
@@ -62,8 +65,9 @@ export function App() {
     let mounted = true;
     (async () => {
       try {
-        const [{ subjects: loadedSubjects, lectures: loadedLectures }, loadedSubfolders, loadedPrefs] =
-          await Promise.all([seedInitialDataIfEmpty(), getAllSubfolders(), getPreferences()]);
+        const [{ subjects: loadedSubjects, lectures: loadedLectures }, loadedPrefs] =
+          await Promise.all([seedInitialDataIfEmpty(), getPreferences()]);
+        const loadedSubfolders = await ensureDefaultSubfolders(loadedSubjects);
         if (!mounted) return;
         setSubjects(loadedSubjects);
         setSubfolders(loadedSubfolders);
@@ -216,7 +220,20 @@ export function App() {
         updatedAt: now,
       };
       await saveSubject(newSubj);
+      const defaultFolders: Subfolder[] = DEFAULT_SUBFOLDER_NAMES.map((fName, idx) => ({
+        id: generateId('fld'),
+        subjectId: newSubj.id,
+        name: fName,
+        createdAt: now + idx,
+        updatedAt: now + idx,
+      }));
+      for (const f of defaultFolders) {
+        await saveSubfolder(f);
+      }
       setSubjects((prev) => [...prev, newSubj].sort((a, b) => a.name.localeCompare(b.name)));
+      setSubfolders((prev) =>
+        [...prev, ...defaultFolders].sort((a, b) => a.name.localeCompare(b.name))
+      );
       return newSubj;
     },
     [subjects]
