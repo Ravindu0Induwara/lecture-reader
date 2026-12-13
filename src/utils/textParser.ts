@@ -233,3 +233,113 @@ export function findChunkAtChar(chunks: TextChunk[], charOffset: number): number
   }
   return 0;
 }
+
+export interface ExtractedLectureMetadata {
+  subjectName?: string;
+  lectureNumber?: string;
+  title?: string;
+  description?: string;
+}
+
+export function extractLectureMetadata(
+  rawText: string,
+  subjectNames: string[]
+): ExtractedLectureMetadata {
+  const lines = rawText
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  if (lines.length === 0) return {};
+
+  const result: ExtractedLectureMetadata = {};
+  const headerText = lines.slice(0, 12).join('\n').toLowerCase();
+
+  // 1. Match existing subject name if mentioned in the top lines
+  for (const subj of subjectNames) {
+    if (headerText.includes(subj.toLowerCase())) {
+      result.subjectName = subj;
+      break;
+    }
+  }
+
+  // 2. Detect Lecture / Week / Module / Chapter number
+  const numRegex = /\b((?:Lecture|Lec|Week|Module|Chapter|Unit|Session|Part)\s*#?\s*\d{1,3})\b/i;
+  let titleCandidateLineIdx = -1;
+
+  for (let i = 0; i < Math.min(6, lines.length); i++) {
+    const cleanLine = lines[i].replace(/^#{1,6}\s*/, '').trim();
+    const numMatch = cleanLine.match(numRegex);
+    if (numMatch && !result.lectureNumber) {
+      const rawNum = numMatch[1].replace(/\s+/g, ' ').replace(/#/g, '').trim();
+      result.lectureNumber = rawNum.charAt(0).toUpperCase() + rawNum.slice(1);
+
+      // Check if the rest of the same line contains the lecture title (e.g. "Lecture 01: Cryptography")
+      const remainder = cleanLine
+        .replace(numMatch[0], '')
+        .replace(/^[\s:–—-]+/, '')
+        .trim();
+      if (remainder.length >= 3 && remainder.length <= 100 && !result.title) {
+        result.title = remainder;
+        titleCandidateLineIdx = i;
+      }
+      break;
+    }
+  }
+
+  // 3. Detect Lecture Title if not already extracted from the number line
+  if (!result.title) {
+    for (let i = 0; i < Math.min(8, lines.length); i++) {
+      const line = lines[i];
+      const stripped = line
+        .replace(/^#{1,6}\s*/, '')
+        .replace(/^(?:Title|Topic|Subject)\s*:\s*/i, '')
+        .trim();
+
+      if (!stripped) continue;
+      // Skip lines that are just the lecture number or matched subject name
+      if (result.lectureNumber && stripped.toLowerCase() === result.lectureNumber.toLowerCase()) {
+        continue;
+      }
+      if (result.subjectName && stripped.toLowerCase() === result.subjectName.toLowerCase()) {
+        continue;
+      }
+      if (stripped.length >= 3 && stripped.length <= 110) {
+        result.title = stripped.replace(/[.]+$/, '').trim();
+        titleCandidateLineIdx = i;
+        break;
+      }
+    }
+  }
+
+  // 4. Detect Description (explicit label or first body sentence after title)
+  for (let i = 0; i < Math.min(12, lines.length); i++) {
+    const descMatch = lines[i].match(/^(?:Description|Overview|Summary|Objectives?)\s*:\s*(.+)$/i);
+    if (descMatch && descMatch[1].trim()) {
+      result.description = descMatch[1].trim().slice(0, 180);
+      break;
+    }
+  }
+
+  if (!result.description) {
+    const startSearch = Math.max(0, titleCandidateLineIdx + 1);
+    for (let i = startSearch; i < lines.length; i++) {
+      const candidate = lines[i].replace(/^#{1,6}\s*/, '').replace(/^[-•*]\s*/, '').trim();
+      if (
+        candidate.length >= 25 &&
+        (!result.lectureNumber || candidate.toLowerCase() !== result.lectureNumber.toLowerCase()) &&
+        (!result.title || candidate.toLowerCase() !== result.title.toLowerCase())
+      ) {
+        const firstSentence = candidate.split(/(?<=[.!?])\s+/)[0] || candidate;
+        result.description =
+          firstSentence.length > 160
+            ? `${firstSentence.slice(0, 157).trimEnd()}...`
+            : firstSentence;
+        break;
+      }
+    }
+  }
+
+  return result;
+}

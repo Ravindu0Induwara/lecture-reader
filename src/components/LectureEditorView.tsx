@@ -1,7 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, Eraser, Play, Save } from 'lucide-react';
+import { ArrowLeft, Eraser, Play, Save, Sparkles } from 'lucide-react';
 import type { Lecture, Subject } from '../types/lecture';
-import { estimateLectureDuration1x, formatTime } from '../utils/textParser';
+import {
+  estimateLectureDuration1x,
+  extractLectureMetadata,
+  formatTime,
+} from '../utils/textParser';
 
 export interface LectureFormValues {
   subjectName: string;
@@ -84,6 +88,32 @@ export const LectureEditorView: React.FC<LectureEditorViewProps> = ({
 
   const handleClearText = () => {
     setContent('');
+  };
+
+  const applyAutoFill = (sourceText: string, overwrite = false) => {
+    const meta = extractLectureMetadata(
+      sourceText,
+      subjects.map((s) => s.name)
+    );
+    if (meta.subjectName && (overwrite || !subjectName.trim())) {
+      setSubjectName(meta.subjectName);
+    }
+    if (meta.lectureNumber && (overwrite || !lectureNumber.trim())) {
+      setLectureNumber(meta.lectureNumber);
+    }
+    if (meta.title && (overwrite || !title.trim())) {
+      setTitle(meta.title);
+    }
+    if (meta.description && (overwrite || !description.trim())) {
+      setDescription(meta.description);
+    }
+  };
+
+  const handleNotesPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = e.clipboardData.getData('text');
+    if (pasted && pasted.trim()) {
+      applyAutoFill(pasted, false);
+    }
   };
 
   return (
@@ -204,6 +234,16 @@ export const LectureEditorView: React.FC<LectureEditorViewProps> = ({
               Lecture Notes <span className="text-rose-500">*</span>
             </label>
             <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+              {content.trim() && (
+                <button
+                  type="button"
+                  onClick={() => applyAutoFill(content, true)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 transition hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  Auto-fill fields
+                </button>
+              )}
               <span>{wordCount} words</span>
               <span>Est. {formatTime(estimatedDuration)} at 1x</span>
             </div>
@@ -211,6 +251,7 @@ export const LectureEditorView: React.FC<LectureEditorViewProps> = ({
           <textarea
             value={content}
             onChange={(e) => setContent(e.target.value)}
+            onPaste={handleNotesPaste}
             rows={14}
             placeholder="Paste your lecture notes here. Use blank lines between paragraphs and # or ## for headings..."
             className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-relaxed text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-900"
