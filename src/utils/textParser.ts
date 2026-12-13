@@ -1,0 +1,235 @@
+import type { ParsedParagraph, TextChunk } from '../types/lecture';
+
+const CHARS_PER_SECOND_1X = 14.5;
+const MIN_CHUNK_DURATION_1X = 0.6;
+const MAX_CHUNK_LENGTH = 220;
+
+export function estimateChunkDuration1x(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  const charDuration = trimmed.length / CHARS_PER_SECOND_1X;
+  const pauseBonus = /[.!?]$/.test(trimmed) ? 0.28 : /[,;:]$/.test(trimmed) ? 0.14 : 0.08;
+  return Math.max(MIN_CHUNK_DURATION_1X, charDuration + pauseBonus);
+}
+
+function splitLongSentence(sentence: string, baseOffset: number): Array<{ text: string; startChar: number; endChar: number }> {
+  if (sentence.length <= MAX_CHUNK_LENGTH) {
+    return [{ text: sentence, startChar: baseOffset, endChar: baseOffset + sentence.length }];
+  }
+
+  const results: Array<{ text: string; startChar: number; endChar: number }> = [];
+  let cursor = 0;
+
+  while (cursor < sentence.length) {
+    if (sentence.length - cursor <= MAX_CHUNK_LENGTH) {
+      const slice = sentence.slice(cursor);
+      if (slice.trim()) {
+        results.push({
+          text: slice,
+          startChar: baseOffset + cursor,
+          endChar: baseOffset + sentence.length,
+        });
+      }
+      break;
+    }
+
+    const windowEnd = cursor + MAX_CHUNK_LENGTH;
+    const windowText = sentence.slice(cursor, windowEnd);
+
+    // Prefer splitting at clause punctuation, then whitespace
+    let splitRel = Math.max(
+      windowText.lastIndexOf('; '),
+      windowText.lastIndexOf(', '),
+      windowText.lastIndexOf(' - '),
+      windowText.lastIndexOf(': ')
+    );
+    if (splitRel > 40) {
+      splitRel += 2;
+    } else {
+      const lastSpace = windowText.lastIndexOf(' ');
+      splitRel = lastSpace > 30 ? lastSpace + 1 : MAX_CHUNK_LENGTH;
+    }
+
+    const slice = sentence.slice(cursor, cursor + splitRel);
+    if (slice.trim()) {
+      results.push({
+        text: slice,
+        startChar: baseOffset + cursor,
+        endChar: baseOffset + cursor + splitRel,
+      });
+    }
+    cursor += splitRel;
+  }
+
+  return results;
+}
+
+function splitIntoSentences(text: string, paragraphStartChar: number): Array<{ text: string; startChar: number; endChar: number }> {
+  // Match sentence-like segments preserving exact character offsets
+  const sentenceRegex = /[^.!?\n]+(?:[.!?]+(?=\s|$)|$|\n)/g;
+  const rawSegments: Array<{ text: string; startChar: number; endChar: number }> = [];
+  let match: RegExpExecArray | null;
+
+  while ((match = sentenceRegex.exec(text)) !== null) {
+    const seg = match[0];
+    if (!seg.trim()) continue;
+    rawSegments.push({
+      text: seg,
+      startChar: paragraphStartChar + match.index,
+      endChar: paragraphStartChar + match.index + seg.length,
+    });
+  }
+
+  if (rawSegments.length === 0 && text.trim()) {
+    rawSegments.push({
+      text,
+      startChar: paragraphStartChar,
+      endChar: paragraphStartChar + text.length,
+    });
+  }
+
+  const finalSegments: Array<{ text: string; startChar: number; endChar: number }> = [];
+  for (const seg of rawSegments) {
+    finalSegments.push(...splitLongSentence(seg.text, seg.startChar));
+  }
+  return finalSegments;
+}
+
+function detectHeading(line: string): { isHeading: boolean; level: 1 | 2 | 3 | 0; cleanText: string } {
+  const trimmed = line.trim();
+  if (trimmed.startsWith('### ')) {
+    return { isHeading: true, level: 3, cleanText: trimmed.slice(4).trim() };
+  }
+  if (trimmed.startsWith('## ')) {
+    return { isHeading: true, level: 2, cleanText: trimmed.slice(3).trim() };
+  }
+  if (trimmed.startsWith('# ')) {
+    return { isHeading: true, level: 1, cleanText: trimmed.slice(2).trim() };
+  }
+  // Heuristic: short standalone line without terminal period that looks like a section header
+  if (
+    trimmed.length > 0 &&
+    trimmed.length <= 75 &&
+    !trimmed.endsWith('.') &&
+    !trimmed.endsWith(',') &&
+    !trimmed.endsWith(';') &&
+    !trimmed.startsWith('- ') &&
+    !trimmed.startsWith('• ') &&
+    (/^(Part|Module|Chapter|Section|Unit|Topic|Lesson|\d+\.)\b/i.test(trimmed) ||
+      /^[A-Z0-9][A-Za-z0-9\s:&/–-]{2,60}$/.test(trimmed))
+  ) {
+    return { isHeading: true, level: 2, cleanText: trimmed };
+  }
+  return { isHeading: false, level: 0, cleanText: trimmed };
+}
+
+export function parseLectureText(content: string): {
+  paragraphs: ParsedParagraph[];
+  chunks: TextChunk[];
+  totalDuration1x: number;
+} {
+  const normalized = content.replace(/\r\n/g, '\n');
+  const paragraphs: ParsedParagraph[] = [];
+  const allChunks: TextChunk[] = [];
+
+  // Split by one or more blank lines, tracking exact character offsets
+  const blockRegex = /[^\n]+(?:\n(?!\s*\n)[^\n]+)*/g;
+  let match: RegExpExecArray | null;
+  let pIndex = 0;
+  let chunkIndex = 0;
+  let runningTime1x = 0;
+
+  while ((match = blockRegex.exec(normalized)) !== null) {
+    const rawBlock = match[0];
+    const startChar = match.index;
+    const endChar = startChar + rawBlock.length;
+
+    if (!rawBlock.trim()) continue;
+
+    // If a block has a single-line heading followed by body lines, keep heading detection for single-line blocks
+    const isSingleLine = !rawBlock.includes('\n');
+    const headingInfo = isSingleLine
+      ? detectHeading(rawBlock)
+      : { isHeading: false, level: 0 as const, cleanText: rawBlock.trim() };
+
+    const sentenceSegments = splitIntoSentences(
+      headingInfo.isHeading ? headingInfo.cleanText : rawBlock,
+      headingInfo.isHeading ? startChar + rawBlock.indexOf(headingInfo.cleanText) : startChar
+    );
+
+    const paragraphChunks: TextChunk[] = [];
+    for (const seg of sentenceSegments) {
+      const cleanSpeakable = seg.text.replace(/^#{1,3}\s+/, '').trim();
+      if (!cleanSpeakable) continue;
+      const duration1x = estimateChunkDuration1x(cleanSpeakable);
+      const chunk: TextChunk = {
+        index: chunkIndex++,
+        paragraphIndex: pIndex,
+        text: cleanSpeakable,
+        startChar: seg.startChar,
+        endChar: seg.endChar,
+        startTime1x: runningTime1x,
+        duration1x,
+      };
+      runningTime1x += duration1x;
+      paragraphChunks.push(chunk);
+      allChunks.push(chunk);
+    }
+
+    paragraphs.push({
+      index: pIndex++,
+      isHeading: headingInfo.isHeading,
+      headingLevel: headingInfo.level,
+      text: headingInfo.cleanText,
+      rawText: rawBlock,
+      startChar,
+      endChar,
+      chunks: paragraphChunks,
+    });
+  }
+
+  return {
+    paragraphs,
+    chunks: allChunks,
+    totalDuration1x: runningTime1x,
+  };
+}
+
+export function estimateLectureDuration1x(content: string): number {
+  return parseLectureText(content).totalDuration1x;
+}
+
+export function formatTime(totalSeconds: number): string {
+  if (!Number.isFinite(totalSeconds) || totalSeconds < 0) return '0:00';
+  const rounded = Math.floor(totalSeconds);
+  const hours = Math.floor(rounded / 3600);
+  const minutes = Math.floor((rounded % 3600) / 60);
+  const seconds = rounded % 60;
+
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  }
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+export function findChunkAtTime1x(chunks: TextChunk[], time1x: number): number {
+  if (chunks.length === 0) return 0;
+  if (time1x <= 0) return 0;
+  for (let i = 0; i < chunks.length; i++) {
+    const chunk = chunks[i];
+    if (time1x < chunk.startTime1x + chunk.duration1x) {
+      return i;
+    }
+  }
+  return chunks.length - 1;
+}
+
+export function findChunkAtChar(chunks: TextChunk[], charOffset: number): number {
+  if (chunks.length === 0) return 0;
+  for (let i = 0; i < chunks.length; i++) {
+    if (charOffset <= chunks[i].endChar) {
+      return i;
+    }
+  }
+  return 0;
+}

@@ -1,0 +1,163 @@
+import type { Lecture, Subject, UserPreferences } from '../types/lecture';
+
+const DB_NAME = 'lecture-reader-db';
+const DB_VERSION = 1;
+
+const STORES = {
+  SUBJECTS: 'subjects',
+  LECTURES: 'lectures',
+  PREFERENCES: 'preferences',
+} as const;
+
+export const SUBJECT_COLORS = [
+  'indigo',
+  'emerald',
+  'amber',
+  'rose',
+  'sky',
+  'violet',
+  'teal',
+  'orange',
+] as const;
+
+export const DEFAULT_PREFERENCES: UserPreferences = {
+  id: 'default',
+  playbackSpeed: 1,
+  voiceURI: null,
+  theme: 'light',
+  fontSize: 18,
+  lineHeight: 1.75,
+  fontFamily: 'sans',
+  autoScroll: true,
+  ttsEngine: 'browser',
+  kokoroVoice: 'af_heart',
+  openaiApiKey: '',
+  openaiVoice: 'nova',
+  openaiModel: 'gpt-4o-mini-tts',
+  elevenlabsApiKey: '',
+  elevenlabsVoiceId: '21m00Tcm4TlvDq8ikWAM',
+  localTtsUrl: 'http://localhost:8880/v1/audio/speech',
+  localTtsVoice: 'af_heart',
+};
+
+function openDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORES.SUBJECTS)) {
+        const subjectStore = db.createObjectStore(STORES.SUBJECTS, { keyPath: 'id' });
+        subjectStore.createIndex('name', 'name', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(STORES.LECTURES)) {
+        const lectureStore = db.createObjectStore(STORES.LECTURES, { keyPath: 'id' });
+        lectureStore.createIndex('subjectId', 'subjectId', { unique: false });
+        lectureStore.createIndex('lastOpenedAt', 'lastOpenedAt', { unique: false });
+        lectureStore.createIndex('lastPlayedAt', 'lastPlayedAt', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(STORES.PREFERENCES)) {
+        db.createObjectStore(STORES.PREFERENCES, { keyPath: 'id' });
+      }
+    };
+
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function runTransaction<T>(
+  storeName: string,
+  mode: IDBTransactionMode,
+  operation: (store: IDBObjectStore) => IDBRequest<T>
+): Promise<T> {
+  return openDatabase().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, mode);
+        const store = tx.objectStore(storeName);
+        const req = operation(store);
+
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+        tx.oncomplete = () => db.close();
+        tx.onerror = () => {
+          db.close();
+          reject(tx.error);
+        };
+      })
+  );
+}
+
+export async function getAllSubjects(): Promise<Subject[]> {
+  const subjects = await runTransaction<Subject[]>(STORES.SUBJECTS, 'readonly', (store) =>
+    store.getAll()
+  );
+  return subjects.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function saveSubject(subject: Subject): Promise<void> {
+  await runTransaction(STORES.SUBJECTS, 'readwrite', (store) => store.put(subject));
+}
+
+export async function deleteSubjectAndLectures(subjectId: string): Promise<void> {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([STORES.SUBJECTS, STORES.LECTURES], 'readwrite');
+    const subjectStore = tx.objectStore(STORES.SUBJECTS);
+    const lectureStore = tx.objectStore(STORES.LECTURES);
+    const index = lectureStore.index('subjectId');
+    const cursorReq = index.openCursor(IDBKeyRange.only(subjectId));
+
+    cursorReq.onsuccess = () => {
+      const cursor = cursorReq.result;
+      if (cursor) {
+        cursor.delete();
+        cursor.continue();
+      }
+    };
+
+    subjectStore.delete(subjectId);
+
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error);
+    };
+  });
+}
+
+export async function getAllLectures(): Promise<Lecture[]> {
+  return runTransaction<Lecture[]>(STORES.LECTURES, 'readonly', (store) => store.getAll());
+}
+
+export async function saveLecture(lecture: Lecture): Promise<void> {
+  await runTransaction(STORES.LECTURES, 'readwrite', (store) => store.put(lecture));
+}
+
+export async function deleteLectureById(lectureId: string): Promise<void> {
+  await runTransaction(STORES.LECTURES, 'readwrite', (store) => store.delete(lectureId));
+}
+
+export async function getPreferences(): Promise<UserPreferences> {
+  const prefs = await runTransaction<UserPreferences | undefined>(
+    STORES.PREFERENCES,
+    'readonly',
+    (store) => store.get('default')
+  );
+  return prefs ? { ...DEFAULT_PREFERENCES, ...prefs } : DEFAULT_PREFERENCES;
+}
+
+export async function savePreferences(prefs: UserPreferences): Promise<void> {
+  await runTransaction(STORES.PREFERENCES, 'readwrite', (store) => store.put(prefs));
+}
+
+export function generateId(prefix: string): string {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return `${prefix}_${crypto.randomUUID()}`;
+  }
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+}

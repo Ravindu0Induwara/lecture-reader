@@ -1,0 +1,676 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  BookOpen,
+  FolderOpen,
+  Headphones,
+  LayoutDashboard,
+  Moon,
+  Plus,
+  SlidersHorizontal,
+  Sun,
+} from 'lucide-react';
+import { useTTSEngine } from './audio/useTTSEngine';
+import { AudioPlayerBar } from './components/AudioPlayerBar';
+import { DashboardView } from './components/DashboardView';
+import { LectureEditorView, type LectureFormValues } from './components/LectureEditorView';
+import { LibraryView } from './components/LibraryView';
+import { ReadingView } from './components/ReadingView';
+import { VoiceSettingsModal } from './components/VoiceSettingsModal';
+import {
+  DEFAULT_PREFERENCES,
+  SUBJECT_COLORS,
+  deleteLectureById,
+  deleteSubjectAndLectures,
+  generateId,
+  getPreferences,
+  saveLecture,
+  savePreferences,
+  saveSubject,
+} from './db/database';
+import { seedInitialDataIfEmpty } from './db/seedData';
+import type { AppView, Lecture, PlaybackSpeed, Subject, UserPreferences } from './types/lecture';
+import { estimateLectureDuration1x } from './utils/textParser';
+
+export function App() {
+  const [isLoading, setIsLoading] = useState(true);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [lectures, setLectures] = useState<Lecture[]>([]);
+  const [preferences, setPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
+
+  const [currentView, setCurrentView] = useState<AppView>('dashboard');
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
+  const [readingLectureId, setReadingLectureId] = useState<string | null>(null);
+  const [editingLecture, setEditingLecture] = useState<Lecture | null>(null);
+  const [editorDefaultSubjectId, setEditorDefaultSubjectId] = useState<string | null>(null);
+  const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
+
+  // Load IndexedDB data and preferences on mount
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const [{ subjects: loadedSubjects, lectures: loadedLectures }, loadedPrefs] =
+          await Promise.all([seedInitialDataIfEmpty(), getPreferences()]);
+        if (!mounted) return;
+        setSubjects(loadedSubjects);
+        setLectures(loadedLectures);
+        setPreferences(loadedPrefs);
+      } finally {
+        if (mounted) setIsLoading(false);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Apply dark mode class to <html>
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', preferences.theme === 'dark');
+  }, [preferences.theme]);
+
+  const updatePreferences = useCallback((partial: Partial<UserPreferences>) => {
+    setPreferences((prev) => {
+      const next = { ...prev, ...partial };
+      savePreferences(next).catch(console.error);
+      return next;
+    });
+  }, []);
+
+  const handleSaveProgress = useCallback(
+    (lectureId: string, charOffset: number, positionSeconds1x: number) => {
+      setLectures((prev) =>
+        prev.map((l) => {
+          if (l.id !== lectureId) return l;
+          const updated: Lecture = {
+            ...l,
+            lastPositionChar: charOffset,
+            lastPositionSeconds: positionSeconds1x,
+            updatedAt: Date.now(),
+          };
+          saveLecture(updated).catch(console.error);
+          return updated;
+        })
+      );
+    },
+    []
+  );
+
+  const handleMarkPlayed = useCallback((lectureId: string) => {
+    const now = Date.now();
+    setLectures((prev) =>
+      prev.map((l) => {
+        if (l.id !== lectureId) return l;
+        const updated: Lecture = {
+          ...l,
+          lastPlayedAt: now,
+          lastOpenedAt: l.lastOpenedAt || now,
+        };
+        saveLecture(updated).catch(console.error);
+        return updated;
+      })
+    );
+  }, []);
+
+  const tts = useTTSEngine({
+    preferences,
+    onSaveProgress: handleSaveProgress,
+    onMarkPlayed: handleMarkPlayed,
+  });
+
+  const handleSpeedChange = useCallback(
+    (newSpeed: PlaybackSpeed) => {
+      tts.setSpeed(newSpeed);
+      updatePreferences({ playbackSpeed: newSpeed });
+    },
+    [tts, updatePreferences]
+  );
+
+  const handleVoiceChange = useCallback(
+    (uri: string) => {
+      tts.setVoiceURI(uri);
+      updatePreferences({ voiceURI: uri });
+    },
+    [tts, updatePreferences]
+  );
+
+  const markLectureOpened = useCallback((lecture: Lecture): Lecture => {
+    const now = Date.now();
+    const updated: Lecture = { ...lecture, lastOpenedAt: now };
+    setLectures((prev) => prev.map((l) => (l.id === lecture.id ? updated : l)));
+    saveLecture(updated).catch(console.error);
+    return updated;
+  }, []);
+
+  const handleOpenLecture = useCallback(
+    (lecture: Lecture) => {
+      const updated = markLectureOpened(lecture);
+      setReadingLectureId(updated.id);
+      setCurrentView('reader');
+      // Only load into player if nothing is currently playing, or if user isn't playing another lecture
+      if (tts.status === 'idle' && !tts.activeLecture) {
+        tts.loadLecture(updated, false);
+      }
+    },
+    [markLectureOpened, tts]
+  );
+
+  const handlePlayLecture = useCallback(
+    (lecture: Lecture) => {
+      const updated = markLectureOpened(lecture);
+      setReadingLectureId(updated.id);
+      if (tts.activeLecture?.id === updated.id && tts.mode === 'lecture') {
+        if (tts.status === 'playing') {
+          tts.pause();
+        } else {
+          tts.play();
+        }
+      } else {
+        tts.loadLecture(updated, true);
+      }
+    },
+    [markLectureOpened, tts]
+  );
+
+  const handleOpenAddEditor = useCallback((defaultSubjId: string | null = null) => {
+    setEditingLecture(null);
+    setEditorDefaultSubjectId(defaultSubjId);
+    setCurrentView('editor');
+  }, []);
+
+  const handleOpenEditEditor = useCallback((lecture: Lecture) => {
+    setEditingLecture(lecture);
+    setEditorDefaultSubjectId(lecture.subjectId);
+    setCurrentView('editor');
+  }, []);
+
+  const handleCreateSubject = useCallback(
+    async (name: string): Promise<Subject> => {
+      const existing = subjects.find((s) => s.name.toLowerCase() === name.trim().toLowerCase());
+      if (existing) return existing;
+
+      const now = Date.now();
+      const newSubj: Subject = {
+        id: generateId('subj'),
+        name: name.trim(),
+        color: SUBJECT_COLORS[subjects.length % SUBJECT_COLORS.length],
+        createdAt: now,
+        updatedAt: now,
+      };
+      await saveSubject(newSubj);
+      setSubjects((prev) => [...prev, newSubj].sort((a, b) => a.name.localeCompare(b.name)));
+      return newSubj;
+    },
+    [subjects]
+  );
+
+  const handleRenameSubject = useCallback(async (subjectId: string, newName: string) => {
+    setSubjects((prev) =>
+      prev
+        .map((s) => {
+          if (s.id !== subjectId) return s;
+          const updated = { ...s, name: newName, updatedAt: Date.now() };
+          saveSubject(updated).catch(console.error);
+          return updated;
+        })
+        .sort((a, b) => a.name.localeCompare(b.name))
+    );
+  }, []);
+
+  const handleDeleteSubject = useCallback(
+    async (subjectId: string) => {
+      if (tts.activeLecture?.subjectId === subjectId) {
+        tts.stop();
+      }
+      await deleteSubjectAndLectures(subjectId);
+      setSubjects((prev) => prev.filter((s) => s.id !== subjectId));
+      setLectures((prev) => prev.filter((l) => l.subjectId !== subjectId));
+      if (selectedSubjectId === subjectId) {
+        setSelectedSubjectId(null);
+      }
+    },
+    [selectedSubjectId, tts]
+  );
+
+  const handleSaveLectureForm = useCallback(
+    async (values: LectureFormValues, startReading: boolean) => {
+      const subject = await handleCreateSubject(values.subjectName);
+      const now = Date.now();
+      const duration = estimateLectureDuration1x(values.content);
+
+      let saved: Lecture;
+      if (editingLecture) {
+        saved = {
+          ...editingLecture,
+          subjectId: subject.id,
+          title: values.title,
+          lectureNumber: values.lectureNumber || undefined,
+          description: values.description || undefined,
+          content: values.content,
+          estimatedDurationSeconds: duration,
+          lastOpenedAt: startReading ? now : editingLecture.lastOpenedAt,
+          updatedAt: now,
+        };
+        await saveLecture(saved);
+        setLectures((prev) => prev.map((l) => (l.id === saved.id ? saved : l)));
+      } else {
+        saved = {
+          id: generateId('lec'),
+          subjectId: subject.id,
+          title: values.title,
+          lectureNumber: values.lectureNumber || undefined,
+          description: values.description || undefined,
+          content: values.content,
+          lastPositionChar: 0,
+          lastPositionSeconds: 0,
+          estimatedDurationSeconds: duration,
+          lastOpenedAt: startReading ? now : null,
+          lastPlayedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        };
+        await saveLecture(saved);
+        setLectures((prev) => [saved, ...prev]);
+      }
+
+      setEditingLecture(null);
+      if (startReading) {
+        setReadingLectureId(saved.id);
+        setCurrentView('reader');
+        tts.loadLecture(saved, true);
+      } else {
+        setSelectedSubjectId(subject.id);
+        setCurrentView('library');
+      }
+    },
+    [editingLecture, handleCreateSubject, tts]
+  );
+
+  const handleRenameLecture = useCallback(async (lectureId: string, newTitle: string) => {
+    setLectures((prev) =>
+      prev.map((l) => {
+        if (l.id !== lectureId) return l;
+        const updated = { ...l, title: newTitle, updatedAt: Date.now() };
+        saveLecture(updated).catch(console.error);
+        return updated;
+      })
+    );
+  }, []);
+
+  const handleDeleteLecture = useCallback(
+    async (lectureId: string) => {
+      if (tts.activeLecture?.id === lectureId) {
+        tts.stop();
+      }
+      await deleteLectureById(lectureId);
+      setLectures((prev) => prev.filter((l) => l.id !== lectureId));
+      if (readingLectureId === lectureId) {
+        setReadingLectureId(null);
+        setCurrentView('library');
+      }
+    },
+    [readingLectureId, tts]
+  );
+
+  const readingLecture = useMemo(() => {
+    if (readingLectureId) {
+      return lectures.find((l) => l.id === readingLectureId) || null;
+    }
+    return tts.activeLecture || lectures[0] || null;
+  }, [readingLectureId, lectures, tts.activeLecture]);
+
+  const activePlayerSubject = useMemo(
+    () => subjects.find((s) => s.id === tts.activeLecture?.subjectId),
+    [subjects, tts.activeLecture]
+  );
+
+  const readingSubject = useMemo(
+    () => subjects.find((s) => s.id === readingLecture?.subjectId),
+    [subjects, readingLecture]
+  );
+
+  const hasActivePlayer = Boolean(tts.activeLecture || tts.mode === 'selection');
+
+  const activeVoiceLabel = useMemo(() => {
+    if (preferences.ttsEngine === 'kokoro-browser') {
+      const shortName = preferences.kokoroVoice.split('_')[1] || preferences.kokoroVoice;
+      return `AI · ${shortName.charAt(0).toUpperCase() + shortName.slice(1)}`;
+    }
+    if (preferences.ttsEngine === 'openai') return `OpenAI · ${preferences.openaiVoice}`;
+    if (preferences.ttsEngine === 'elevenlabs') return 'ElevenLabs';
+    if (preferences.ttsEngine === 'local') return `Kokoro · ${preferences.localTtsVoice}`;
+    return 'Voice Models';
+  }, [preferences]);
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent" />
+          <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
+            Loading Lecture Reader...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
+      {/* Desktop Sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200/80 bg-white px-4 py-6 dark:border-slate-800 dark:bg-slate-900 md:flex">
+        <div className="flex items-center gap-3 px-2">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+            <Headphones className="h-5 w-5" />
+          </div>
+          <div>
+            <span className="block text-base font-bold tracking-tight text-slate-900 dark:text-white">
+              Lecture Reader
+            </span>
+            <span className="block text-[11px] text-slate-400">Study Audio Player</span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => handleOpenAddEditor(null)}
+          className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600"
+        >
+          <Plus className="h-4 w-4" />
+          Add Lecture Notes
+        </button>
+
+        <nav className="mt-6 flex-1 space-y-1">
+          <button
+            type="button"
+            onClick={() => setCurrentView('dashboard')}
+            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+              currentView === 'dashboard'
+                ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
+            }`}
+          >
+            <LayoutDashboard className="h-4 w-4" />
+            Dashboard
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCurrentView('library')}
+            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+              currentView === 'library'
+                ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
+            }`}
+          >
+            <FolderOpen className="h-4 w-4" />
+            Subjects & Library
+          </button>
+
+          {readingLecture && (
+            <button
+              type="button"
+              onClick={() => setCurrentView('reader')}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                currentView === 'reader'
+                  ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
+              }`}
+            >
+              <BookOpen className="h-4 w-4" />
+              <span className="truncate">Reading View</span>
+            </button>
+          )}
+        </nav>
+
+        <div className="space-y-1 border-t border-slate-100 pt-4 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={() => setIsVoiceModalOpen(true)}
+            className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-indigo-600 transition hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/60"
+          >
+            <span className="truncate">{activeVoiceLabel}</span>
+            <SlidersHorizontal className="h-4 w-4 shrink-0" />
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              updatePreferences({ theme: preferences.theme === 'dark' ? 'light' : 'dark' })
+            }
+            className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            <span>{preferences.theme === 'dark' ? 'Dark Mode' : 'Light Mode'}</span>
+            {preferences.theme === 'dark' ? (
+              <Sun className="h-4 w-4 text-amber-400" />
+            ) : (
+              <Moon className="h-4 w-4 text-slate-500" />
+            )}
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Top Header */}
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200/80 bg-white/95 px-4 py-3 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 md:hidden">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white">
+            <Headphones className="h-4 w-4" />
+          </div>
+          <span className="text-base font-bold text-slate-900 dark:text-white">
+            Lecture Reader
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsVoiceModalOpen(true)}
+            className="rounded-lg border border-indigo-200 bg-indigo-50 p-2 text-indigo-600 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-400"
+            aria-label="Voice models"
+            title="Voice models"
+          >
+            <SlidersHorizontal className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              updatePreferences({ theme: preferences.theme === 'dark' ? 'light' : 'dark' })
+            }
+            className="rounded-lg border border-slate-200 p-2 text-slate-600 dark:border-slate-700 dark:text-slate-300"
+            aria-label="Toggle theme"
+          >
+            {preferences.theme === 'dark' ? (
+              <Sun className="h-4 w-4 text-amber-400" />
+            ) : (
+              <Moon className="h-4 w-4" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleOpenAddEditor(null)}
+            className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add
+          </button>
+        </div>
+      </header>
+
+      {/* Main Content Area */}
+      <main
+        className={`px-4 py-6 sm:px-6 lg:px-8 md:pl-72 ${
+          hasActivePlayer ? 'pb-48 md:pb-28' : 'pb-24 md:pb-12'
+        }`}
+      >
+        {currentView === 'dashboard' && (
+          <DashboardView
+            subjects={subjects}
+            lectures={lectures}
+            activeLectureId={tts.activeLecture?.id || null}
+            onAddLecture={() => handleOpenAddEditor(null)}
+            onOpenLecture={handleOpenLecture}
+            onPlayLecture={handlePlayLecture}
+            onOpenSubject={(subjId) => {
+              setSelectedSubjectId(subjId);
+              setCurrentView('library');
+            }}
+          />
+        )}
+
+        {currentView === 'library' && (
+          <LibraryView
+            subjects={subjects}
+            lectures={lectures}
+            selectedSubjectId={selectedSubjectId}
+            activeLectureId={tts.activeLecture?.id || null}
+            onSelectSubject={setSelectedSubjectId}
+            onCreateSubject={async (name) => {
+              await handleCreateSubject(name);
+            }}
+            onRenameSubject={handleRenameSubject}
+            onDeleteSubject={handleDeleteSubject}
+            onAddLecture={(subjId) => handleOpenAddEditor(subjId ?? null)}
+            onOpenLecture={handleOpenLecture}
+            onPlayLecture={handlePlayLecture}
+            onEditLecture={handleOpenEditEditor}
+            onRenameLecture={handleRenameLecture}
+            onDeleteLecture={handleDeleteLecture}
+          />
+        )}
+
+        {currentView === 'editor' && (
+          <LectureEditorView
+            subjects={subjects}
+            editingLecture={editingLecture}
+            defaultSubjectId={editorDefaultSubjectId}
+            onSave={handleSaveLectureForm}
+            onCancel={() => setCurrentView(editingLecture ? 'library' : 'dashboard')}
+          />
+        )}
+
+        {currentView === 'reader' && readingLecture && (
+          <ReadingView
+            lecture={readingLecture}
+            subject={readingSubject}
+            preferences={preferences}
+            status={tts.status}
+            mode={tts.mode}
+            isCurrentLectureLoaded={tts.activeLecture?.id === readingLecture.id}
+            activeChunk={tts.activeChunk}
+            selectionText={tts.selectionText}
+            onBack={() => setCurrentView('library')}
+            onEdit={handleOpenEditEditor}
+            onUpdatePreferences={updatePreferences}
+            onPlayLecture={() => handlePlayLecture(readingLecture)}
+            onPause={tts.pause}
+            onStop={tts.stop}
+            onPlayFromParagraph={(charOffset) => tts.playFromChar(readingLecture, charOffset)}
+            onPlaySelection={(text) => tts.playSelection(text)}
+            onReturnToFullLecture={() => tts.returnToFullLecture(true)}
+          />
+        )}
+      </main>
+
+      {/* Persistent Audio Player Bar */}
+      <AudioPlayerBar
+        status={tts.status}
+        isBuffering={tts.isBuffering}
+        mode={tts.mode}
+        activeLecture={tts.activeLecture}
+        subject={activePlayerSubject}
+        ttsEngine={preferences.ttsEngine}
+        activeVoiceLabel={activeVoiceLabel}
+        speed={tts.speed}
+        voices={tts.voices}
+        selectedVoiceURI={tts.selectedVoiceURI}
+        elapsedSeconds={tts.elapsedSeconds}
+        totalSeconds={tts.totalSeconds}
+        error={tts.error}
+        isSupported={tts.isSupported}
+        onPlay={tts.play}
+        onPause={tts.pause}
+        onStop={tts.stop}
+        onSkipBackward={() => tts.skipBySeconds(-15)}
+        onSkipForward={() => tts.skipBySeconds(15)}
+        onSeek={tts.seekToSeconds}
+        onSpeedChange={handleSpeedChange}
+        onVoiceChange={handleVoiceChange}
+        onOpenVoiceSettings={() => setIsVoiceModalOpen(true)}
+        onReturnToLecture={() => tts.returnToFullLecture(true)}
+        onOpenReader={() => {
+          if (tts.activeLecture) {
+            setReadingLectureId(tts.activeLecture.id);
+            setCurrentView('reader');
+          }
+        }}
+      />
+
+      <VoiceSettingsModal
+        isOpen={isVoiceModalOpen}
+        preferences={preferences}
+        browserVoices={tts.voices}
+        selectedBrowserVoiceURI={tts.selectedVoiceURI}
+        onClose={() => setIsVoiceModalOpen(false)}
+        onUpdatePreferences={updatePreferences}
+        onSelectBrowserVoice={handleVoiceChange}
+      />
+
+      {/* Mobile Bottom Navigation */}
+      <nav className="fixed bottom-0 left-0 right-0 z-40 flex h-16 items-center justify-around border-t border-slate-200/80 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 md:hidden">
+        <button
+          type="button"
+          onClick={() => setCurrentView('dashboard')}
+          className={`flex flex-col items-center gap-1 px-3 py-1 text-[11px] font-medium ${
+            currentView === 'dashboard'
+              ? 'text-indigo-600 dark:text-indigo-400'
+              : 'text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          <LayoutDashboard className="h-5 w-5" />
+          Dashboard
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setCurrentView('library')}
+          className={`flex flex-col items-center gap-1 px-3 py-1 text-[11px] font-medium ${
+            currentView === 'library'
+              ? 'text-indigo-600 dark:text-indigo-400'
+              : 'text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          <FolderOpen className="h-5 w-5" />
+          Subjects
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleOpenAddEditor(null)}
+          className={`flex flex-col items-center gap-1 px-3 py-1 text-[11px] font-medium ${
+            currentView === 'editor'
+              ? 'text-indigo-600 dark:text-indigo-400'
+              : 'text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          <Plus className="h-5 w-5" />
+          Add Notes
+        </button>
+
+        {readingLecture && (
+          <button
+            type="button"
+            onClick={() => setCurrentView('reader')}
+            className={`flex flex-col items-center gap-1 px-3 py-1 text-[11px] font-medium ${
+              currentView === 'reader'
+                ? 'text-indigo-600 dark:text-indigo-400'
+                : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            <BookOpen className="h-5 w-5" />
+            Reader
+          </button>
+        )}
+      </nav>
+    </div>
+  );
+}
+
+export default App;
