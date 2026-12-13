@@ -9,17 +9,31 @@ if (env.backends?.onnx?.wasm) {
 
 let ttsPromise: Promise<KokoroTTS> | null = null;
 
+async function detectDevice(): Promise<{ device: 'webgpu' | 'wasm'; dtype: 'fp32' | 'q8' }> {
+  try {
+    const nav = self.navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown | null> } };
+    if (nav.gpu) {
+      const adapter = await nav.gpu.requestAdapter();
+      if (adapter) return { device: 'webgpu', dtype: 'fp32' };
+    }
+  } catch {
+    // Fallback to WASM
+  }
+  return { device: 'wasm', dtype: 'q8' };
+}
+
 async function getTTS(): Promise<KokoroTTS> {
   if (!ttsPromise) {
     ttsPromise = (async () => {
+      const { device, dtype } = await detectDevice();
       self.postMessage({
         type: 'progress',
         progress: 1,
-        status: 'Downloading AI voice model (86 MB, one-time)...',
+        status: `Loading AI voice (${device.toUpperCase()}, one-time)...`,
       });
       const instance = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
-        dtype: 'q8',
-        device: 'wasm',
+        dtype,
+        device,
         progress_callback: (ev: { status?: string; progress?: number; file?: string }) => {
           if (typeof ev.progress === 'number') {
             self.postMessage({

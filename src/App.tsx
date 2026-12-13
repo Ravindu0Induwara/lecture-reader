@@ -598,8 +598,8 @@ export function App() {
           updatePreferences({ ttsEngine: 'kokoro-browser' });
         }}
         onUseBrowserVoice={() => {
-          tts.pause();
           updatePreferences({ ttsEngine: 'browser' });
+          window.setTimeout(() => tts.play(), 50);
         }}
         onReturnToLecture={() => tts.returnToFullLecture(true)}
         onOpenReader={() => {

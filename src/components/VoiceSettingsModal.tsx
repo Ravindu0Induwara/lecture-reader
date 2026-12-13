@@ -29,16 +29,16 @@ const PRIMARY_ENGINES: Array<{
   summary: string;
 }> = [
   {
-    id: 'kokoro-browser',
-    label: 'Realistic AI Voices',
-    badge: 'Free · Recommended',
-    summary: 'Lifelike human voices running in your browser. No API key or setup.',
-  },
-  {
     id: 'browser',
     label: 'Browser Voices',
-    badge: 'Free · Instant',
-    summary: 'Uses your device/browser voices with zero download.',
+    badge: 'Instant · Free',
+    summary: 'Starts immediately with zero wait. Best with Edge "Natural" or Google voices.',
+  },
+  {
+    id: 'kokoro-browser',
+    label: 'AI Voices (Kokoro)',
+    badge: 'Studio · Slower',
+    summary: 'Lifelike neural voices in your browser. Takes a few seconds per sentence on CPU.',
   },
 ];
 

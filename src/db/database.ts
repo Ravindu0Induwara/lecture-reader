@@ -29,7 +29,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   lineHeight: 1.75,
   fontFamily: 'sans',
   autoScroll: true,
-  ttsEngine: 'kokoro-browser',
+  ttsEngine: 'browser',
   kokoroVoice: 'af_heart',
   openaiApiKey: '',
   openaiVoice: 'nova',
