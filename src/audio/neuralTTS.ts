@@ -93,7 +93,12 @@ export function buildAudioCacheKey(engine: TTSEngineType, prefs: UserPreferences
   }
 }
 
-let kokoroInstancePromise: Promise<import('kokoro-js').KokoroTTS> | null = null;
+let kokoroWorker: Worker | null = null;
+let kokoroRequestId = 0;
+const kokoroPending = new Map<
+  number,
+  { resolve: (blob: Blob) => void; reject: (err: Error) => void }
+>();
 const kokoroProgressListeners = new Set<(info: { progress: number; status: string }) => void>();
 
 export function subscribeKokoroProgress(
@@ -105,31 +110,81 @@ export function subscribeKokoroProgress(
   };
 }
 
-async function getKokoroTTS(): Promise<import('kokoro-js').KokoroTTS> {
-  if (!kokoroInstancePromise) {
-    kokoroInstancePromise = (async () => {
-      const { KokoroTTS } = await import('kokoro-js');
-      const notify = (progress: number, status: string) => {
-        kokoroProgressListeners.forEach((fn) => fn({ progress, status }));
-      };
-      notify(0, 'Downloading AI voice model (one-time setup)...');
-      const instance = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
-        dtype: 'q8',
-        device: 'wasm',
-        progress_callback: (ev: { status?: string; progress?: number; file?: string }) => {
-          if (typeof ev.progress === 'number') {
-            notify(Math.round(ev.progress), ev.file ? `Loading ${ev.file}` : 'Downloading model...');
-          }
-        },
-      });
-      notify(100, 'AI voice model ready');
-      return instance;
-    })().catch((err) => {
-      kokoroInstancePromise = null;
-      throw err;
+function getKokoroWorker(): Worker {
+  if (!kokoroWorker) {
+    kokoroWorker = new Worker(new URL('./kokoroWorker.ts', import.meta.url), {
+      type: 'module',
     });
+    kokoroWorker.onmessage = (
+      event: MessageEvent<
+        | { type: 'progress'; progress: number; status: string }
+        | { type: 'result'; id: number; blob: Blob }
+        | { type: 'error'; id: number; message: string }
+      >
+    ) => {
+      const msg = event.data;
+      if (msg.type === 'progress') {
+        kokoroProgressListeners.forEach((fn) =>
+          fn({ progress: msg.progress, status: msg.status })
+        );
+        return;
+      }
+      const pending = kokoroPending.get(msg.id);
+      if (!pending) return;
+      kokoroPending.delete(msg.id);
+      if (msg.type === 'result') {
+        pending.resolve(msg.blob);
+      } else {
+        pending.reject(new Error(msg.message));
+      }
+    };
+    kokoroWorker.onerror = () => {
+      kokoroPending.forEach((p) =>
+        p.reject(new Error('AI voice worker encountered an error.'))
+      );
+      kokoroPending.clear();
+      kokoroWorker?.terminate();
+      kokoroWorker = null;
+    };
   }
-  return kokoroInstancePromise;
+  return kokoroWorker;
+}
+
+function generateKokoroInWorker(
+  text: string,
+  voice: string,
+  signal?: AbortSignal
+): Promise<Blob> {
+  if (signal?.aborted) {
+    return Promise.reject(new DOMException('Aborted', 'AbortError'));
+  }
+
+  const worker = getKokoroWorker();
+  const id = ++kokoroRequestId;
+
+  return new Promise<Blob>((resolve, reject) => {
+    const onAbort = () => {
+      kokoroPending.delete(id);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    kokoroPending.set(id, {
+      resolve: (blob) => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve(blob);
+      },
+      reject: (err) => {
+        signal?.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    });
+
+    worker.postMessage({ id, text, voice });
+  });
 }
 
 export async function synthesizeNeuralAudio(
@@ -138,16 +193,7 @@ export async function synthesizeNeuralAudio(
   signal?: AbortSignal
 ): Promise<string> {
   if (prefs.ttsEngine === 'kokoro-browser') {
-    const tts = await getKokoroTTS();
-    if (signal?.aborted) {
-      throw new DOMException('Aborted', 'AbortError');
-    }
-    const voice = (prefs.kokoroVoice || 'af_heart') as keyof typeof tts.voices;
-    const rawAudio = await tts.generate(text, { voice });
-    if (signal?.aborted) {
-      throw new DOMException('Aborted', 'AbortError');
-    }
-    const blob = rawAudio.toBlob();
+    const blob = await generateKokoroInWorker(text, prefs.kokoroVoice || 'af_heart', signal);
     return URL.createObjectURL(blob);
   }
   if (prefs.ttsEngine === 'openai') {
