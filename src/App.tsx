@@ -496,7 +496,7 @@ export function App() {
 
       {/* Main Content Area */}
       <main
-        className={`px-4 py-6 sm:px-6 lg:px-8 md:pl-72 ${
+        className={`px-4 py-6 sm:px-6 lg:px-8 md:ml-64 ${
           hasActivePlayer ? 'pb-48 md:pb-28' : 'pb-24 md:pb-12'
         }`}
       >
