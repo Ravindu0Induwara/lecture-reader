@@ -223,7 +223,7 @@ export const LectureEditorView: React.FC<LectureEditorViewProps> = ({
             <select
               value={effectiveFolderId || ''}
               onChange={(e) => setFolderId(e.target.value || null)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:focus:bg-slate-900"
             >
               <option value="">None (Subject Root)</option>
               {availableSubfolders.map((f) => (
