@@ -142,6 +142,23 @@ export async function deleteLectureById(lectureId: string): Promise<void> {
   await runTransaction(STORES.LECTURES, 'readwrite', (store) => store.delete(lectureId));
 }
 
+export async function clearAllSubjectsAndLectures(): Promise<void> {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([STORES.SUBJECTS, STORES.LECTURES], 'readwrite');
+    tx.objectStore(STORES.SUBJECTS).clear();
+    tx.objectStore(STORES.LECTURES).clear();
+    tx.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error);
+    };
+  });
+}
+
 export async function getPreferences(): Promise<UserPreferences> {
   const prefs = await runTransaction<UserPreferences | undefined>(
     STORES.PREFERENCES,
