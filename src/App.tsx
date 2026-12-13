@@ -147,8 +147,7 @@ export function App() {
       const updated = markLectureOpened(lecture);
       setReadingLectureId(updated.id);
       setCurrentView('reader');
-      // Only load into player if nothing is currently playing, or if user isn't playing another lecture
-      if (tts.status === 'idle' && !tts.activeLecture) {
+      if (tts.status === 'idle') {
         tts.loadLecture(updated, false);
       }
     },
@@ -279,6 +278,9 @@ export function App() {
         setCurrentView('reader');
         tts.loadLecture(saved, true);
       } else {
+        if (tts.activeLecture?.id === saved.id) {
+          tts.loadLecture(saved, false);
+        }
         setSelectedSubjectId(subject.id);
         setCurrentView('library');
       }
@@ -286,16 +288,20 @@ export function App() {
     [editingLecture, handleCreateSubject, tts]
   );
 
-  const handleRenameLecture = useCallback(async (lectureId: string, newTitle: string) => {
-    setLectures((prev) =>
-      prev.map((l) => {
-        if (l.id !== lectureId) return l;
-        const updated = { ...l, title: newTitle, updatedAt: Date.now() };
-        saveLecture(updated).catch(console.error);
-        return updated;
-      })
-    );
-  }, []);
+  const handleRenameLecture = useCallback(
+    async (lectureId: string, newTitle: string) => {
+      setLectures((prev) =>
+        prev.map((l) => {
+          if (l.id !== lectureId) return l;
+          const updated = { ...l, title: newTitle, updatedAt: Date.now() };
+          saveLecture(updated).catch(console.error);
+          tts.syncActiveLecture(updated);
+          return updated;
+        })
+      );
+    },
+    [tts]
+  );
 
   const handleDeleteLecture = useCallback(
     async (lectureId: string) => {
@@ -330,6 +336,40 @@ export function App() {
   );
 
   const hasActivePlayer = Boolean(tts.activeLecture || tts.mode === 'selection');
+
+  // Global keyboard shortcuts for playback (Space = Play/Pause, ArrowLeft/Right = -/+ 15s)
+  useEffect(() => {
+    if (!hasActivePlayer) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        tag === 'button' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (tts.status === 'playing') {
+          tts.pause();
+        } else {
+          tts.play();
+        }
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        tts.skipBySeconds(-15);
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        tts.skipBySeconds(15);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [hasActivePlayer, tts]);
 
   const activeVoiceLabel = useMemo(() => {
     if (preferences.ttsEngine === 'kokoro-browser') {

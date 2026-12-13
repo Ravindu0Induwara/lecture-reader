@@ -704,5 +704,11 @@ export function useTTSEngine({
     playFromChar,
     playSelection,
     returnToFullLecture,
+    syncActiveLecture: (updated: Lecture) => {
+      if (activeLectureRef.current?.id === updated.id) {
+        setActiveLecture(updated);
+        activeLectureRef.current = updated;
+      }
+    },
   };
 }

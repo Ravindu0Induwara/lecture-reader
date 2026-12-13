@@ -156,12 +156,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
           step={0.5}
           value={displayElapsed}
           onChange={(e) => setDraggingValue(Number(e.target.value))}
-          onMouseUp={(e) => {
-            const val = Number((e.target as HTMLInputElement).value);
-            setDraggingValue(null);
-            onSeek(val);
-          }}
-          onTouchEnd={(e) => {
+          onPointerUp={(e) => {
             const val = Number((e.target as HTMLInputElement).value);
             setDraggingValue(null);
             onSeek(val);
@@ -170,6 +165,13 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
             const val = Number((e.target as HTMLInputElement).value);
             setDraggingValue(null);
             onSeek(val);
+          }}
+          onBlur={() => {
+            if (draggingValue !== null) {
+              const val = draggingValue;
+              setDraggingValue(null);
+              onSeek(val);
+            }
           }}
           className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
         />

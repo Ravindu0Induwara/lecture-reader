@@ -122,14 +122,20 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
   }, []);
 
   useEffect(() => {
-    const handleMouseUp = () => window.setTimeout(checkSelection, 10);
-    const handleKeyUp = () => window.setTimeout(checkSelection, 10);
+    let timer: number | null = null;
+    const scheduleCheck = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(checkSelection, 80);
+    };
 
-    document.addEventListener('mouseup', handleMouseUp);
-    document.addEventListener('keyup', handleKeyUp);
+    document.addEventListener('mouseup', scheduleCheck);
+    document.addEventListener('keyup', scheduleCheck);
+    document.addEventListener('selectionchange', scheduleCheck);
     return () => {
-      document.removeEventListener('mouseup', handleMouseUp);
-      document.removeEventListener('keyup', handleKeyUp);
+      if (timer !== null) window.clearTimeout(timer);
+      document.removeEventListener('mouseup', scheduleCheck);
+      document.removeEventListener('keyup', scheduleCheck);
+      document.removeEventListener('selectionchange', scheduleCheck);
     };
   }, [checkSelection]);
 

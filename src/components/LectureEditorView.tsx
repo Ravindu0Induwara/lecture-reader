@@ -3,7 +3,6 @@ import { ArrowLeft, Eraser, Play, Save, Sparkles } from 'lucide-react';
 import type { Lecture, Subject } from '../types/lecture';
 import {
   cleanPastedLectureText,
-  estimateLectureDuration1x,
   extractLectureMetadata,
   formatTime,
 } from '../utils/textParser';
@@ -51,8 +50,9 @@ export const LectureEditorView: React.FC<LectureEditorViewProps> = ({
   }, [content]);
 
   const estimatedDuration = useMemo(() => {
-    if (!content.trim()) return 0;
-    return estimateLectureDuration1x(content);
+    const trimmedLen = content.trim().length;
+    if (!trimmedLen) return 0;
+    return Math.max(1, Math.round(trimmedLen / 14.5));
   }, [content]);
 
   const handleSubmit = async (startReading: boolean) => {

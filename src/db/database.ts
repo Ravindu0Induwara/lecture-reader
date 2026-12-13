@@ -40,8 +40,12 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   localTtsVoice: 'af_heart',
 };
 
+let dbPromise: Promise<IDBDatabase> | null = null;
+
 function openDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise;
+
+  dbPromise = new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
 
     request.onupgradeneeded = () => {
@@ -61,9 +65,21 @@ function openDatabase(): Promise<IDBDatabase> {
       }
     };
 
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+    request.onerror = () => {
+      dbPromise = null;
+      reject(request.error);
+    };
   });
+
+  return dbPromise;
 }
 
 function runTransaction<T>(
@@ -80,11 +96,7 @@ function runTransaction<T>(
 
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
-        tx.oncomplete = () => db.close();
-        tx.onerror = () => {
-          db.close();
-          reject(tx.error);
-        };
+        tx.onerror = () => reject(tx.error);
       })
   );
 }
@@ -119,14 +131,8 @@ export async function deleteSubjectAndLectures(subjectId: string): Promise<void>
 
     subjectStore.delete(subjectId);
 
-    tx.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-    tx.onerror = () => {
-      db.close();
-      reject(tx.error);
-    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
   });
 }
 
@@ -148,14 +154,8 @@ export async function clearAllSubjectsAndLectures(): Promise<void> {
     const tx = db.transaction([STORES.SUBJECTS, STORES.LECTURES], 'readwrite');
     tx.objectStore(STORES.SUBJECTS).clear();
     tx.objectStore(STORES.LECTURES).clear();
-    tx.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-    tx.onerror = () => {
-      db.close();
-      reject(tx.error);
-    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
   });
 }
 
