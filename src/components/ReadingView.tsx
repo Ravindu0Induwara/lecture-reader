@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  ChevronDown,
+  ChevronUp,
   Edit3,
   Highlighter,
   Minus,
@@ -8,11 +10,13 @@ import {
   Pause,
   Play,
   Plus,
+  Search,
   Square,
   Sun,
   Type,
   Undo2,
   Volume2,
+  X,
 } from 'lucide-react';
 import type { Lecture, Subject, TextChunk, UserPreferences } from '../types/lecture';
 import type { PlayerMode, PlayerStatus } from '../audio/useTTSEngine';
@@ -66,10 +70,78 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
 }) => {
   const articleRef = useRef<HTMLDivElement | null>(null);
   const activeChunkElRef = useRef<HTMLSpanElement | null>(null);
+  const activeMatchElRef = useRef<HTMLElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [selectionPopover, setSelectionPopover] = useState<SelectionPopover | null>(null);
+
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeMatchIdx, setActiveMatchIdx] = useState(0);
 
   const parsed = useMemo(() => parseLectureText(lecture.content), [lecture.content]);
   const color = getSubjectColor(subject?.color);
+
+  // Compute in-lecture search matches per chunk
+  const searchMatches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const byChunk = new Map<
+      number,
+      Array<{ start: number; end: number; matchIndex: number }>
+    >();
+    if (!q) return { byChunk, total: 0 };
+
+    let total = 0;
+    for (const para of parsed.paragraphs) {
+      for (const chunk of para.chunks) {
+        const lower = chunk.text.toLowerCase();
+        let pos = 0;
+        while (pos < lower.length) {
+          const found = lower.indexOf(q, pos);
+          if (found === -1) break;
+          const list = byChunk.get(chunk.index) || [];
+          list.push({ start: found, end: found + q.length, matchIndex: total++ });
+          byChunk.set(chunk.index, list);
+          pos = found + Math.max(1, q.length);
+        }
+      }
+    }
+    return { byChunk, total };
+  }, [parsed, searchQuery]);
+
+  // Clamp activeMatchIdx when search results change
+  useEffect(() => {
+    if (searchMatches.total === 0) {
+      setActiveMatchIdx(0);
+    } else if (activeMatchIdx >= searchMatches.total) {
+      setActiveMatchIdx(0);
+    }
+  }, [searchMatches.total, activeMatchIdx]);
+
+  // Scroll to currently selected search match
+  useEffect(() => {
+    if (isSearchOpen && searchQuery.trim() && searchMatches.total > 0 && activeMatchElRef.current) {
+      activeMatchElRef.current.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }
+  }, [isSearchOpen, searchQuery, activeMatchIdx, searchMatches.total]);
+
+  // Ctrl+F / Cmd+F shortcut to open in-lecture search
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setIsSearchOpen(true);
+        window.setTimeout(() => {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        }, 20);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   // Auto-scroll to currently spoken chunk
   useEffect(() => {
@@ -271,6 +343,30 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
             )}
           </button>
 
+          {/* Search in lecture */}
+          <button
+            type="button"
+            onClick={() => {
+              setIsSearchOpen((prev) => {
+                const next = !prev;
+                if (next) {
+                  window.setTimeout(() => searchInputRef.current?.focus(), 20);
+                } else {
+                  setSearchQuery('');
+                }
+                return next;
+              });
+            }}
+            title="Search inside lecture (Ctrl+F)"
+            className={`rounded-xl border p-1.5 transition ${
+              isSearchOpen
+                ? 'border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
+                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+            }`}
+          >
+            <Search className="h-4 w-4" />
+          </button>
+
           {/* Edit Lecture */}
           <button
             type="button"
@@ -282,6 +378,84 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Sticky In-Lecture Search Bar */}
+      {isSearchOpen && (
+        <div className="sticky top-16 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 bg-white/95 px-4 py-2.5 shadow-md backdrop-blur-md dark:border-indigo-900/60 dark:bg-slate-900/95">
+          <div className="relative flex min-w-[200px] flex-1 items-center">
+            <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setActiveMatchIdx(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && searchMatches.total > 0) {
+                  e.preventDefault();
+                  setActiveMatchIdx((prev) =>
+                    e.shiftKey
+                      ? (prev - 1 + searchMatches.total) % searchMatches.total
+                      : (prev + 1) % searchMatches.total
+                  );
+                } else if (e.key === 'Escape') {
+                  setIsSearchOpen(false);
+                  setSearchQuery('');
+                }
+              }}
+              placeholder="Find in this lecture note..."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className="min-w-[74px] text-center text-xs font-medium text-slate-500 dark:text-slate-400">
+              {searchQuery.trim()
+                ? searchMatches.total > 0
+                  ? `${activeMatchIdx + 1} / ${searchMatches.total}`
+                  : '0 matches'
+                : 'Type to find'}
+            </span>
+            <button
+              type="button"
+              disabled={searchMatches.total === 0}
+              onClick={() =>
+                setActiveMatchIdx(
+                  (prev) => (prev - 1 + searchMatches.total) % searchMatches.total
+                )
+              }
+              title="Previous match (Shift+Enter)"
+              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <ChevronUp className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              disabled={searchMatches.total === 0}
+              onClick={() =>
+                setActiveMatchIdx((prev) => (prev + 1) % searchMatches.total)
+              }
+              title="Next match (Enter)"
+              className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <ChevronDown className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsSearchOpen(false);
+                setSearchQuery('');
+              }}
+              title="Close search (Esc)"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Selection Playback Banner */}
       {mode === 'selection' && selectionText && (
@@ -413,6 +587,39 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
           {parsed.paragraphs.map((para) => {
             const isParaActive = para.index === activeParagraphIndex;
 
+            const renderChunkText = (chunk: TextChunk) => {
+              const matches = searchMatches.byChunk.get(chunk.index);
+              if (!matches || matches.length === 0) {
+                return chunk.text;
+              }
+              const nodes: React.ReactNode[] = [];
+              let cursor = 0;
+              matches.forEach((m) => {
+                if (m.start > cursor) {
+                  nodes.push(chunk.text.slice(cursor, m.start));
+                }
+                const isCurrent = m.matchIndex === activeMatchIdx;
+                nodes.push(
+                  <mark
+                    key={`${chunk.index}-${m.matchIndex}`}
+                    ref={isCurrent ? activeMatchElRef : undefined}
+                    className={
+                      isCurrent
+                        ? 'rounded bg-amber-400 px-0.5 text-slate-950 ring-2 ring-amber-500'
+                        : 'rounded bg-amber-200/80 px-0.5 text-slate-950 dark:bg-amber-500/40 dark:text-white'
+                    }
+                  >
+                    {chunk.text.slice(m.start, m.end)}
+                  </mark>
+                );
+                cursor = m.end;
+              });
+              if (cursor < chunk.text.length) {
+                nodes.push(chunk.text.slice(cursor));
+              }
+              return nodes;
+            };
+
             const renderChunks = () =>
               para.chunks.map((chunk) => {
                 const isChunkActive =
@@ -430,7 +637,7 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
                         : undefined
                     }
                   >
-                    {chunk.text}{' '}
+                    {renderChunkText(chunk)}{' '}
                   </span>
                 );
               });
