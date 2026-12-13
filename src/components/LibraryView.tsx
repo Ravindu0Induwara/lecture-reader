@@ -151,7 +151,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       if (sortBy === 'alpha') {
         const labelA = `${a.lectureNumber || ''} ${a.title}`.trim();
         const labelB = `${b.lectureNumber || ''} ${b.title}`.trim();
-        return labelA.localeCompare(labelB);
+        return labelA.localeCompare(labelB, undefined, { numeric: true, sensitivity: 'base' });
       }
       return b.createdAt - a.createdAt;
     });
