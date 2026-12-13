@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
   Loader2,
@@ -19,7 +19,7 @@ import {
   type TTSEngineType,
 } from '../types/lecture';
 import type { PlayerMode, PlayerStatus } from '../audio/useTTSEngine';
-import { isNaturalBrowserVoice } from '../audio/neuralTTS';
+import { isNaturalBrowserVoice, subscribeKokoroProgress } from '../audio/neuralTTS';
 import { formatTime } from '../utils/textParser';
 
 interface AudioPlayerBarProps {
@@ -47,6 +47,7 @@ interface AudioPlayerBarProps {
   onVoiceChange: (uri: string) => void;
   onOpenVoiceSettings: () => void;
   onUseFreeAIVoice: () => void;
+  onUseBrowserVoice: () => void;
   onReturnToLecture: () => void;
   onOpenReader: () => void;
 }
@@ -76,10 +77,20 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
   onVoiceChange,
   onOpenVoiceSettings,
   onUseFreeAIVoice,
+  onUseBrowserVoice,
   onReturnToLecture,
   onOpenReader,
 }) => {
   const [draggingValue, setDraggingValue] = useState<number | null>(null);
+  const [kokoroStatus, setKokoroStatus] = useState<{ progress: number; status: string } | null>(
+    null
+  );
+
+  useEffect(() => {
+    return subscribeKokoroProgress((info) => {
+      setKokoroStatus(info.progress >= 100 ? null : info);
+    });
+  }, []);
 
   if (!activeLecture && mode !== 'selection') {
     return null;
@@ -91,6 +102,26 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
 
   return (
     <div className="fixed bottom-16 left-0 right-0 z-40 border-t border-slate-200/90 bg-white/95 shadow-[0_-8px_30px_rgba(15,23,42,0.08)] backdrop-blur-md transition-colors dark:border-slate-800 dark:bg-slate-900/95 dark:shadow-[0_-8px_30px_rgba(0,0,0,0.4)] md:bottom-0 md:left-64">
+      {isBuffering && ttsEngine === 'kokoro-browser' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200 bg-indigo-50 px-4 py-1.5 text-xs text-indigo-800 dark:border-indigo-900/50 dark:bg-indigo-950/70 dark:text-indigo-200">
+          <div className="flex items-center gap-2">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600 dark:text-indigo-400" />
+            <span>
+              {kokoroStatus
+                ? `${kokoroStatus.status} (${kokoroStatus.progress}%)`
+                : 'Generating realistic AI speech...'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onUseBrowserVoice}
+            className="rounded-lg border border-indigo-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-slate-900 dark:text-indigo-300"
+          >
+            Play Instantly with Browser Voice
+          </button>
+        </div>
+      )}
+
       {error && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-200 bg-rose-50 px-4 py-1.5 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/60 dark:text-rose-300">
           <span>{error}</span>

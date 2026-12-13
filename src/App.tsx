@@ -597,6 +597,10 @@ export function App() {
         onUseFreeAIVoice={() => {
           updatePreferences({ ttsEngine: 'kokoro-browser' });
         }}
+        onUseBrowserVoice={() => {
+          tts.pause();
+          updatePreferences({ ttsEngine: 'browser' });
+        }}
         onReturnToLecture={() => tts.returnToFullLecture(true)}
         onOpenReader={() => {
           if (tts.activeLecture) {
