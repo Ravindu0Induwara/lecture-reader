@@ -46,6 +46,7 @@ interface AudioPlayerBarProps {
   onSpeedChange: (speed: PlaybackSpeed) => void;
   onVoiceChange: (uri: string) => void;
   onOpenVoiceSettings: () => void;
+  onUseFreeAIVoice: () => void;
   onReturnToLecture: () => void;
   onOpenReader: () => void;
 }
@@ -74,6 +75,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
   onSpeedChange,
   onVoiceChange,
   onOpenVoiceSettings,
+  onUseFreeAIVoice,
   onReturnToLecture,
   onOpenReader,
 }) => {
@@ -90,8 +92,17 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
   return (
     <div className="fixed bottom-16 left-0 right-0 z-40 border-t border-slate-200/90 bg-white/95 shadow-[0_-8px_30px_rgba(15,23,42,0.08)] backdrop-blur-md transition-colors dark:border-slate-800 dark:bg-slate-900/95 dark:shadow-[0_-8px_30px_rgba(0,0,0,0.4)] md:bottom-0 md:left-64">
       {error && (
-        <div className="border-b border-rose-200 bg-rose-50 px-4 py-1.5 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/60 dark:text-rose-300">
-          {error}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-200 bg-rose-50 px-4 py-1.5 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/60 dark:text-rose-300">
+          <span>{error}</span>
+          {ttsEngine !== 'kokoro-browser' && (
+            <button
+              type="button"
+              onClick={onUseFreeAIVoice}
+              className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+            >
+              Switch to Free AI Voice
+            </button>
+          )}
         </div>
       )}
 

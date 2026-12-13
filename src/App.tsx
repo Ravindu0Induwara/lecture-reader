@@ -594,6 +594,9 @@ export function App() {
         onSpeedChange={handleSpeedChange}
         onVoiceChange={handleVoiceChange}
         onOpenVoiceSettings={() => setIsVoiceModalOpen(true)}
+        onUseFreeAIVoice={() => {
+          updatePreferences({ ttsEngine: 'kokoro-browser' });
+        }}
         onReturnToLecture={() => tts.returnToFullLecture(true)}
         onOpenReader={() => {
           if (tts.activeLecture) {

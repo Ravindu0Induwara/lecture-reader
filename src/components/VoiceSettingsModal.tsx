@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Key, Loader2, Server, Sparkles, Volume2, X } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, Key, Loader2, Server, Sparkles, Volume2, X } from 'lucide-react';
 import type { TTSEngineType, UserPreferences } from '../types/lecture';
 import {
   ELEVENLABS_DEFAULT_VOICES,
@@ -22,7 +22,7 @@ interface VoiceSettingsModalProps {
   onSelectBrowserVoice: (uri: string) => void;
 }
 
-const ENGINES: Array<{
+const PRIMARY_ENGINES: Array<{
   id: TTSEngineType;
   label: string;
   badge: string;
@@ -30,33 +30,41 @@ const ENGINES: Array<{
 }> = [
   {
     id: 'kokoro-browser',
-    label: 'Built-in AI Voice (Kokoro)',
-    badge: 'Free · No API Key',
-    summary: 'Realistic human-like neural voices running 100% in your browser. Zero API key.',
+    label: 'Realistic AI Voices',
+    badge: 'Free · Recommended',
+    summary: 'Lifelike human voices running in your browser. No API key or setup.',
   },
   {
     id: 'browser',
     label: 'Browser Voices',
     badge: 'Free · Instant',
-    summary: 'Uses your browser/OS voices. Best with Edge "Natural" or Google voices.',
+    summary: 'Uses your device/browser voices with zero download.',
   },
+];
+
+const ADVANCED_ENGINES: Array<{
+  id: TTSEngineType;
+  label: string;
+  badge: string;
+  summary: string;
+}> = [
   {
     id: 'openai',
     label: 'OpenAI Neural',
     badge: 'API Key',
-    summary: 'Studio-quality human voices (Nova, Ash, Coral, Sage) using your OpenAI key.',
+    summary: 'Requires your own OpenAI API key.',
   },
   {
     id: 'elevenlabs',
     label: 'ElevenLabs',
     badge: 'API Key',
-    summary: 'Lifelike conversational voices using your ElevenLabs API key.',
+    summary: 'Requires your own ElevenLabs API key.',
   },
   {
     id: 'local',
-    label: 'Local Kokoro Server',
+    label: 'Local Server',
     badge: 'Self-Hosted',
-    summary: 'Connect to a local Kokoro-FastAPI or OpenAI-compatible TTS server.',
+    summary: 'Connect to a local Kokoro-FastAPI server.',
   },
 ];
 
@@ -75,6 +83,11 @@ export const VoiceSettingsModal: React.FC<VoiceSettingsModalProps> = ({
   const [testError, setTestError] = useState<string | null>(null);
   const [kokoroProgress, setKokoroProgress] = useState<{ progress: number; status: string } | null>(
     null
+  );
+  const [showAdvanced, setShowAdvanced] = useState(
+    preferences.ttsEngine === 'openai' ||
+      preferences.ttsEngine === 'elevenlabs' ||
+      preferences.ttsEngine === 'local'
   );
 
   useEffect(() => {
@@ -170,9 +183,9 @@ export const VoiceSettingsModal: React.FC<VoiceSettingsModalProps> = ({
           </button>
         </div>
 
-        {/* Engine Selector */}
+        {/* Primary Free Engines */}
         <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
-          {ENGINES.map((eng) => {
+          {PRIMARY_ENGINES.map((eng) => {
             const active = preferences.ttsEngine === eng.id;
             return (
               <button
@@ -208,6 +221,53 @@ export const VoiceSettingsModal: React.FC<VoiceSettingsModalProps> = ({
               </button>
             );
           })}
+        </div>
+
+        {/* Collapsible Advanced / API Key Engines */}
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((v) => !v)}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+          >
+            {showAdvanced ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            Advanced (OpenAI / ElevenLabs / Local Server)
+          </button>
+
+          {showAdvanced && (
+            <div className="mt-2.5 grid gap-2 sm:grid-cols-3">
+              {ADVANCED_ENGINES.map((eng) => {
+                const active = preferences.ttsEngine === eng.id;
+                return (
+                  <button
+                    key={eng.id}
+                    type="button"
+                    onClick={() => {
+                      setTestError(null);
+                      onUpdatePreferences({ ttsEngine: eng.id });
+                    }}
+                    className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition ${
+                      active
+                        ? 'border-indigo-500 bg-indigo-50/70 dark:border-indigo-500 dark:bg-indigo-950/50'
+                        : 'border-slate-200 bg-slate-50/60 hover:bg-slate-100/70 dark:border-slate-800 dark:bg-slate-800/40 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-1">
+                      <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                        {eng.label}
+                      </span>
+                      <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[9px] font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                        {eng.badge}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      {eng.summary}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Engine-Specific Configuration */}
