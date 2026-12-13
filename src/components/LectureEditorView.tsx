@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Eraser, Play, Save, Sparkles } from 'lucide-react';
-import type { Lecture, Subject } from '../types/lecture';
+import type { Lecture, Subfolder, Subject } from '../types/lecture';
 import {
   cleanPastedLectureText,
   extractLectureMetadata,
@@ -9,6 +9,7 @@ import {
 
 export interface LectureFormValues {
   subjectName: string;
+  folderId: string | null;
   title: string;
   lectureNumber: string;
   description: string;
@@ -17,16 +18,20 @@ export interface LectureFormValues {
 
 interface LectureEditorViewProps {
   subjects: Subject[];
+  subfolders: Subfolder[];
   editingLecture: Lecture | null;
   defaultSubjectId?: string | null;
+  defaultFolderId?: string | null;
   onSave: (values: LectureFormValues, startReading: boolean) => Promise<void>;
   onCancel: () => void;
 }
 
 export const LectureEditorView: React.FC<LectureEditorViewProps> = ({
   subjects,
+  subfolders,
   editingLecture,
   defaultSubjectId,
+  defaultFolderId,
   onSave,
   onCancel,
 }) => {
@@ -37,6 +42,9 @@ export const LectureEditorView: React.FC<LectureEditorViewProps> = ({
   }, [editingLecture, defaultSubjectId, subjects]);
 
   const [subjectName, setSubjectName] = useState(initialSubjectName);
+  const [folderId, setFolderId] = useState<string | null>(
+    editingLecture?.folderId ?? defaultFolderId ?? null
+  );
   const [title, setTitle] = useState(editingLecture?.title || '');
   const [lectureNumber, setLectureNumber] = useState(editingLecture?.lectureNumber || '');
   const [description, setDescription] = useState(editingLecture?.description || '');
@@ -54,6 +62,18 @@ export const LectureEditorView: React.FC<LectureEditorViewProps> = ({
     if (!trimmedLen) return 0;
     return Math.max(1, Math.round(trimmedLen / 14.5));
   }, [content]);
+
+  const matchedSubject = useMemo(
+    () => subjects.find((s) => s.name.toLowerCase() === subjectName.trim().toLowerCase()) || null,
+    [subjects, subjectName]
+  );
+
+  const availableSubfolders = useMemo(() => {
+    if (!matchedSubject) return [];
+    return subfolders.filter((f) => f.subjectId === matchedSubject.id);
+  }, [subfolders, matchedSubject]);
+
+  const effectiveFolderId = availableSubfolders.some((f) => f.id === folderId) ? folderId : null;
 
   const handleSubmit = async (startReading: boolean) => {
     if (!subjectName.trim()) {
@@ -75,6 +95,7 @@ export const LectureEditorView: React.FC<LectureEditorViewProps> = ({
       await onSave(
         {
           subjectName: subjectName.trim(),
+          folderId: effectiveFolderId,
           title: title.trim(),
           lectureNumber: lectureNumber.trim(),
           description: description.trim(),
@@ -192,6 +213,27 @@ export const LectureEditorView: React.FC<LectureEditorViewProps> = ({
             </div>
           )}
         </div>
+
+        {/* Subfolder (when subject has subfolders) */}
+        {availableSubfolders.length > 0 && (
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200">
+              Subfolder <span className="text-xs font-normal text-slate-400">(Optional)</span>
+            </label>
+            <select
+              value={effectiveFolderId || ''}
+              onChange={(e) => setFolderId(e.target.value || null)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              <option value="">None (Subject Root)</option>
+              {availableSubfolders.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* Title & Lecture Number */}
         <div className="grid gap-4 sm:grid-cols-3">

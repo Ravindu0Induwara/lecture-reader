@@ -1,10 +1,11 @@
-import type { Lecture, Subject, UserPreferences } from '../types/lecture';
+import type { Lecture, Subfolder, Subject, UserPreferences } from '../types/lecture';
 
 const DB_NAME = 'lecture-reader-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 const STORES = {
   SUBJECTS: 'subjects',
+  SUBFOLDERS: 'subfolders',
   LECTURES: 'lectures',
   PREFERENCES: 'preferences',
 } as const;
@@ -53,6 +54,10 @@ function openDatabase(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORES.SUBJECTS)) {
         const subjectStore = db.createObjectStore(STORES.SUBJECTS, { keyPath: 'id' });
         subjectStore.createIndex('name', 'name', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(STORES.SUBFOLDERS)) {
+        const folderStore = db.createObjectStore(STORES.SUBFOLDERS, { keyPath: 'id' });
+        folderStore.createIndex('subjectId', 'subjectId', { unique: false });
       }
       if (!db.objectStoreNames.contains(STORES.LECTURES)) {
         const lectureStore = db.createObjectStore(STORES.LECTURES, { keyPath: 'id' });
@@ -115,14 +120,23 @@ export async function saveSubject(subject: Subject): Promise<void> {
 export async function deleteSubjectAndLectures(subjectId: string): Promise<void> {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction([STORES.SUBJECTS, STORES.LECTURES], 'readwrite');
+    const tx = db.transaction([STORES.SUBJECTS, STORES.SUBFOLDERS, STORES.LECTURES], 'readwrite');
     const subjectStore = tx.objectStore(STORES.SUBJECTS);
+    const folderStore = tx.objectStore(STORES.SUBFOLDERS);
     const lectureStore = tx.objectStore(STORES.LECTURES);
-    const index = lectureStore.index('subjectId');
-    const cursorReq = index.openCursor(IDBKeyRange.only(subjectId));
 
-    cursorReq.onsuccess = () => {
-      const cursor = cursorReq.result;
+    const lectureCursorReq = lectureStore.index('subjectId').openCursor(IDBKeyRange.only(subjectId));
+    lectureCursorReq.onsuccess = () => {
+      const cursor = lectureCursorReq.result;
+      if (cursor) {
+        cursor.delete();
+        cursor.continue();
+      }
+    };
+
+    const folderCursorReq = folderStore.index('subjectId').openCursor(IDBKeyRange.only(subjectId));
+    folderCursorReq.onsuccess = () => {
+      const cursor = folderCursorReq.result;
       if (cursor) {
         cursor.delete();
         cursor.continue();
@@ -131,6 +145,43 @@ export async function deleteSubjectAndLectures(subjectId: string): Promise<void>
 
     subjectStore.delete(subjectId);
 
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function getAllSubfolders(): Promise<Subfolder[]> {
+  const folders = await runTransaction<Subfolder[]>(STORES.SUBFOLDERS, 'readonly', (store) =>
+    store.getAll()
+  );
+  return folders.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function saveSubfolder(subfolder: Subfolder): Promise<void> {
+  await runTransaction(STORES.SUBFOLDERS, 'readwrite', (store) => store.put(subfolder));
+}
+
+export async function deleteSubfolderById(subfolderId: string): Promise<void> {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([STORES.SUBFOLDERS, STORES.LECTURES], 'readwrite');
+    const folderStore = tx.objectStore(STORES.SUBFOLDERS);
+    const lectureStore = tx.objectStore(STORES.LECTURES);
+
+    // Move lectures in this subfolder back to the subject root instead of deleting them
+    const cursorReq = lectureStore.openCursor();
+    cursorReq.onsuccess = () => {
+      const cursor = cursorReq.result;
+      if (cursor) {
+        const lec = cursor.value as Lecture;
+        if (lec.folderId === subfolderId) {
+          cursor.update({ ...lec, folderId: null, updatedAt: Date.now() });
+        }
+        cursor.continue();
+      }
+    };
+
+    folderStore.delete(subfolderId);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
@@ -151,8 +202,9 @@ export async function deleteLectureById(lectureId: string): Promise<void> {
 export async function clearAllSubjectsAndLectures(): Promise<void> {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction([STORES.SUBJECTS, STORES.LECTURES], 'readwrite');
+    const tx = db.transaction([STORES.SUBJECTS, STORES.SUBFOLDERS, STORES.LECTURES], 'readwrite');
     tx.objectStore(STORES.SUBJECTS).clear();
+    tx.objectStore(STORES.SUBFOLDERS).clear();
     tx.objectStore(STORES.LECTURES).clear();
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);

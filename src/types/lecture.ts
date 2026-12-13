@@ -10,9 +10,18 @@ export interface Subject {
   updatedAt: number;
 }
 
+export interface Subfolder {
+  id: string;
+  subjectId: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface Lecture {
   id: string;
   subjectId: string;
+  folderId?: string | null;
   title: string;
   lectureNumber?: string;
   description?: string;

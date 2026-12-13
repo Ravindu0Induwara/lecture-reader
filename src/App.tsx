@@ -20,28 +20,41 @@ import {
   DEFAULT_PREFERENCES,
   SUBJECT_COLORS,
   deleteLectureById,
+  deleteSubfolderById,
   deleteSubjectAndLectures,
   generateId,
+  getAllSubfolders,
   getPreferences,
   saveLecture,
   savePreferences,
+  saveSubfolder,
   saveSubject,
 } from './db/database';
 import { seedInitialDataIfEmpty } from './db/seedData';
-import type { AppView, Lecture, PlaybackSpeed, Subject, UserPreferences } from './types/lecture';
+import type {
+  AppView,
+  Lecture,
+  PlaybackSpeed,
+  Subfolder,
+  Subject,
+  UserPreferences,
+} from './types/lecture';
 import { estimateLectureDuration1x } from './utils/textParser';
 
 export function App() {
   const [isLoading, setIsLoading] = useState(true);
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [subfolders, setSubfolders] = useState<Subfolder[]>([]);
   const [lectures, setLectures] = useState<Lecture[]>([]);
   const [preferences, setPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
 
   const [currentView, setCurrentView] = useState<AppView>('dashboard');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(null);
+  const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
   const [readingLectureId, setReadingLectureId] = useState<string | null>(null);
   const [editingLecture, setEditingLecture] = useState<Lecture | null>(null);
   const [editorDefaultSubjectId, setEditorDefaultSubjectId] = useState<string | null>(null);
+  const [editorDefaultFolderId, setEditorDefaultFolderId] = useState<string | null>(null);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
 
   // Load IndexedDB data and preferences on mount
@@ -49,10 +62,11 @@ export function App() {
     let mounted = true;
     (async () => {
       try {
-        const [{ subjects: loadedSubjects, lectures: loadedLectures }, loadedPrefs] =
-          await Promise.all([seedInitialDataIfEmpty(), getPreferences()]);
+        const [{ subjects: loadedSubjects, lectures: loadedLectures }, loadedSubfolders, loadedPrefs] =
+          await Promise.all([seedInitialDataIfEmpty(), getAllSubfolders(), getPreferences()]);
         if (!mounted) return;
         setSubjects(loadedSubjects);
+        setSubfolders(loadedSubfolders);
         setLectures(loadedLectures);
         setPreferences(loadedPrefs);
       } finally {
@@ -171,15 +185,20 @@ export function App() {
     [markLectureOpened, tts]
   );
 
-  const handleOpenAddEditor = useCallback((defaultSubjId: string | null = null) => {
-    setEditingLecture(null);
-    setEditorDefaultSubjectId(defaultSubjId);
-    setCurrentView('editor');
-  }, []);
+  const handleOpenAddEditor = useCallback(
+    (defaultSubjId: string | null = null, defaultFldId: string | null = null) => {
+      setEditingLecture(null);
+      setEditorDefaultSubjectId(defaultSubjId);
+      setEditorDefaultFolderId(defaultFldId);
+      setCurrentView('editor');
+    },
+    []
+  );
 
   const handleOpenEditEditor = useCallback((lecture: Lecture) => {
     setEditingLecture(lecture);
     setEditorDefaultSubjectId(lecture.subjectId);
+    setEditorDefaultFolderId(lecture.folderId ?? null);
     setCurrentView('editor');
   }, []);
 
@@ -223,12 +242,76 @@ export function App() {
       }
       await deleteSubjectAndLectures(subjectId);
       setSubjects((prev) => prev.filter((s) => s.id !== subjectId));
+      setSubfolders((prev) => prev.filter((f) => f.subjectId !== subjectId));
       setLectures((prev) => prev.filter((l) => l.subjectId !== subjectId));
       if (selectedSubjectId === subjectId) {
         setSelectedSubjectId(null);
+        setSelectedFolderId(null);
       }
     },
     [selectedSubjectId, tts]
+  );
+
+  const handleCreateSubfolder = useCallback(async (subjectId: string, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const now = Date.now();
+    const folder: Subfolder = {
+      id: generateId('fld'),
+      subjectId,
+      name: trimmed,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await saveSubfolder(folder);
+    setSubfolders((prev) => [...prev, folder].sort((a, b) => a.name.localeCompare(b.name)));
+  }, []);
+
+  const handleRenameSubfolder = useCallback(async (folderId: string, newName: string) => {
+    setSubfolders((prev) =>
+      prev
+        .map((f) => {
+          if (f.id !== folderId) return f;
+          const updated = { ...f, name: newName, updatedAt: Date.now() };
+          saveSubfolder(updated).catch(console.error);
+          return updated;
+        })
+        .sort((a, b) => a.name.localeCompare(b.name))
+    );
+  }, []);
+
+  const handleDeleteSubfolder = useCallback(
+    async (folderId: string) => {
+      await deleteSubfolderById(folderId);
+      setSubfolders((prev) => prev.filter((f) => f.id !== folderId));
+      setLectures((prev) =>
+        prev.map((l) => (l.folderId === folderId ? { ...l, folderId: null } : l))
+      );
+      if (selectedFolderId === folderId) {
+        setSelectedFolderId(null);
+      }
+    },
+    [selectedFolderId]
+  );
+
+  const handleMoveLecture = useCallback(
+    async (lectureId: string, targetSubjectId: string, targetFolderId: string | null) => {
+      setLectures((prev) =>
+        prev.map((l) => {
+          if (l.id !== lectureId) return l;
+          const updated: Lecture = {
+            ...l,
+            subjectId: targetSubjectId,
+            folderId: targetFolderId,
+            updatedAt: Date.now(),
+          };
+          saveLecture(updated).catch(console.error);
+          tts.syncActiveLecture(updated);
+          return updated;
+        })
+      );
+    },
+    [tts]
   );
 
   const handleSaveLectureForm = useCallback(
@@ -242,6 +325,7 @@ export function App() {
         saved = {
           ...editingLecture,
           subjectId: subject.id,
+          folderId: values.folderId,
           title: values.title,
           lectureNumber: values.lectureNumber || undefined,
           description: values.description || undefined,
@@ -256,6 +340,7 @@ export function App() {
         saved = {
           id: generateId('lec'),
           subjectId: subject.id,
+          folderId: values.folderId,
           title: values.title,
           lectureNumber: values.lectureNumber || undefined,
           description: values.description || undefined,
@@ -550,6 +635,7 @@ export function App() {
             onPlayLecture={handlePlayLecture}
             onOpenSubject={(subjId) => {
               setSelectedSubjectId(subjId);
+              setSelectedFolderId(null);
               setCurrentView('library');
             }}
           />
@@ -558,16 +644,29 @@ export function App() {
         {currentView === 'library' && (
           <LibraryView
             subjects={subjects}
+            subfolders={subfolders}
             lectures={lectures}
             selectedSubjectId={selectedSubjectId}
+            selectedFolderId={selectedFolderId}
             activeLectureId={tts.activeLecture?.id || null}
-            onSelectSubject={setSelectedSubjectId}
+            onSelectSubject={(subjId) => {
+              setSelectedSubjectId(subjId);
+              setSelectedFolderId(null);
+            }}
+            onSelectFolder={(subjId, fldId) => {
+              setSelectedSubjectId(subjId);
+              setSelectedFolderId(fldId);
+            }}
             onCreateSubject={async (name) => {
               await handleCreateSubject(name);
             }}
             onRenameSubject={handleRenameSubject}
             onDeleteSubject={handleDeleteSubject}
-            onAddLecture={(subjId) => handleOpenAddEditor(subjId ?? null)}
+            onCreateSubfolder={handleCreateSubfolder}
+            onRenameSubfolder={handleRenameSubfolder}
+            onDeleteSubfolder={handleDeleteSubfolder}
+            onMoveLecture={handleMoveLecture}
+            onAddLecture={(subjId, fldId) => handleOpenAddEditor(subjId ?? null, fldId ?? null)}
             onOpenLecture={handleOpenLecture}
             onPlayLecture={handlePlayLecture}
             onEditLecture={handleOpenEditEditor}
@@ -579,8 +678,10 @@ export function App() {
         {currentView === 'editor' && (
           <LectureEditorView
             subjects={subjects}
+            subfolders={subfolders}
             editingLecture={editingLecture}
             defaultSubjectId={editorDefaultSubjectId}
+            defaultFolderId={editorDefaultFolderId}
             onSave={handleSaveLectureForm}
             onCancel={() => setCurrentView(editingLecture ? 'library' : 'dashboard')}
           />
