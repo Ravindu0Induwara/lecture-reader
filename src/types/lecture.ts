@@ -1,6 +1,6 @@
-export type PlaybackSpeed = 0.5 | 0.75 | 1 | 1.25 | 1.5 | 1.75 | 2;
+export type PlaybackSpeed = number;
 
-export const PLAYBACK_SPEEDS: PlaybackSpeed[] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+export const PLAYBACK_SPEEDS: number[] = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 export interface Subject {
   id: string;

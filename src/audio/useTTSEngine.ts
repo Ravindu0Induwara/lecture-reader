@@ -66,6 +66,7 @@ export function useTTSEngine({
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const audioCacheRef = useRef<Map<string, string>>(new Map());
+  const inFlightCacheRef = useRef<Map<string, Promise<string>>>(new Map());
 
   statusRef.current = status;
   speedRef.current = speed;
@@ -189,37 +190,59 @@ export function useTTSEngine({
       const cached = audioCacheRef.current.get(key);
       if (cached) return cached;
 
-      const url = await synthesizeNeuralAudio(text, currentPrefs, signal);
-      // Bound cache size to 60 clips
-      if (audioCacheRef.current.size >= 60) {
-        const oldestKey = audioCacheRef.current.keys().next().value;
-        if (oldestKey) {
-          const oldUrl = audioCacheRef.current.get(oldestKey);
-          if (oldUrl) URL.revokeObjectURL(oldUrl);
-          audioCacheRef.current.delete(oldestKey);
-        }
+      // Deduplicate in-flight requests for the same chunk (e.g. prefetch + immediate play)
+      let pending = inFlightCacheRef.current.get(key);
+      if (!pending) {
+        pending = synthesizeNeuralAudio(text, currentPrefs, signal)
+          .then((url) => {
+            if (audioCacheRef.current.size >= 80) {
+              const oldestKey = audioCacheRef.current.keys().next().value;
+              if (oldestKey) {
+                const oldUrl = audioCacheRef.current.get(oldestKey);
+                if (oldUrl) URL.revokeObjectURL(oldUrl);
+                audioCacheRef.current.delete(oldestKey);
+              }
+            }
+            audioCacheRef.current.set(key, url);
+            // Pre-warm audio decoder in browser
+            const prewarm = new Audio(url);
+            prewarm.preload = 'auto';
+            prewarm.load();
+            return url;
+          })
+          .finally(() => {
+            inFlightCacheRef.current.delete(key);
+          });
+        inFlightCacheRef.current.set(key, pending);
       }
-      audioCacheRef.current.set(key, url);
-      return url;
+
+      return pending;
     },
     []
   );
 
-  const prefetchNextChunk = useCallback(
-    (nextIdx: number) => {
-      const nextChunk = chunksRef.current[nextIdx];
-      if (!nextChunk || prefsRef.current.ttsEngine === 'browser') return;
-      const text = sanitizeForSpeech(nextChunk.text) || nextChunk.text;
-      getOrFetchNeuralAudioUrl(text).catch(() => {
-        // Silent prefetch failure; will surface if actually played
-      });
+  const prefetchAhead = useCallback(
+    async (startIdx: number, token: number) => {
+      if (prefsRef.current.ttsEngine === 'browser') return;
+      // Sequentially pre-buffer up to 3 chunks ahead so transitions have zero gap
+      for (let offset = 1; offset <= 3; offset++) {
+        if (sessionTokenRef.current !== token) return;
+        const nextChunk = chunksRef.current[startIdx + offset];
+        if (!nextChunk) return;
+        const text = sanitizeForSpeech(nextChunk.text) || nextChunk.text;
+        try {
+          await getOrFetchNeuralAudioUrl(text);
+        } catch {
+          return;
+        }
+      }
     },
     [getOrFetchNeuralAudioUrl]
   );
 
   // Core speak function for a given chunk index (supports Browser Speech & Neural Audio)
   const speakChunk = useCallback(
-    async (chunkIdx: number) => {
+    async (chunkIdx: number, isNaturalAdvance = false) => {
       const currentPrefs = prefsRef.current;
       const useNeural = currentPrefs.ttsEngine !== 'browser';
 
@@ -238,7 +261,11 @@ export function useTTSEngine({
         return;
       }
 
-      cancelSpeech();
+      if (!isNaturalAdvance) {
+        cancelSpeech();
+      } else {
+        sessionTokenRef.current += 1;
+      }
       const token = sessionTokenRef.current;
       const chunk = chunks[chunkIdx];
 
@@ -269,8 +296,8 @@ export function useTTSEngine({
           audio.preservesPitch = true;
           audioElRef.current = audio;
 
-          // Prefetch next chunk in background for seamless transition
-          prefetchNextChunk(chunkIdx + 1);
+          // Prefetch next 3 chunks sequentially in background for gapless transitions
+          prefetchAhead(chunkIdx, token);
 
           audio.ontimeupdate = () => {
             if (sessionTokenRef.current !== token) return;
@@ -290,7 +317,7 @@ export function useTTSEngine({
             if (sessionTokenRef.current !== token) return;
             const nextIdx = chunkIdx + 1;
             if (nextIdx < chunksRef.current.length) {
-              speakChunk(nextIdx);
+              speakChunk(nextIdx, true);
               persistCurrentProgress(false);
             } else {
               setStatus('idle');
@@ -345,7 +372,7 @@ export function useTTSEngine({
         if (sessionTokenRef.current !== token) return;
         const nextIdx = chunkIdx + 1;
         if (nextIdx < chunksRef.current.length) {
-          speakChunk(nextIdx);
+          speakChunk(nextIdx, true);
           persistCurrentProgress(false);
         } else {
           setStatus('idle');
@@ -380,7 +407,7 @@ export function useTTSEngine({
       isBrowserSpeechSupported,
       onSaveProgress,
       persistCurrentProgress,
-      prefetchNextChunk,
+      prefetchAhead,
     ]
   );
 

@@ -12,7 +12,6 @@ import {
   Volume2,
 } from 'lucide-react';
 import {
-  PLAYBACK_SPEEDS,
   type Lecture,
   type PlaybackSpeed,
   type Subject,
@@ -302,19 +301,29 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
         </div>
 
         {/* Right: Speed & Voice Controls */}
-        <div className="flex items-center justify-end gap-2 lg:w-1/3">
-          <select
-            aria-label="Playback speed"
-            value={speed}
-            onChange={(e) => onSpeedChange(Number(e.target.value) as PlaybackSpeed)}
-            className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-semibold text-slate-700 outline-none transition hover:border-slate-300 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+        <div className="flex flex-wrap items-center justify-end gap-2 lg:w-1/3">
+          <div
+            className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-800"
+            title="Drag to adjust playback speed (click number to reset to 1x)"
           >
-            {PLAYBACK_SPEEDS.map((s) => (
-              <option key={s} value={s}>
-                {s}x
-              </option>
-            ))}
-          </select>
+            <button
+              type="button"
+              onClick={() => onSpeedChange(1)}
+              className="w-10 text-left font-mono text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+            >
+              {speed.toFixed(2).replace(/\.00$/, '')}x
+            </button>
+            <input
+              type="range"
+              aria-label="Playback speed"
+              min={0.5}
+              max={2.5}
+              step={0.05}
+              value={speed}
+              onChange={(e) => onSpeedChange(Number(e.target.value) as PlaybackSpeed)}
+              className="h-1.5 w-20 cursor-pointer accent-indigo-600 dark:accent-indigo-400"
+            />
+          </div>
 
           {ttsEngine === 'browser' && voices.length > 0 && (
             <div className="flex min-w-0 max-w-[170px] items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 dark:border-slate-700 dark:bg-slate-800">
