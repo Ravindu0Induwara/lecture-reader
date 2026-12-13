@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Eraser, Play, Save, Sparkles } from 'lucide-react';
 import type { Lecture, Subject } from '../types/lecture';
 import {
+  cleanPastedLectureText,
   estimateLectureDuration1x,
   extractLectureMetadata,
   formatTime,
@@ -111,9 +112,17 @@ export const LectureEditorView: React.FC<LectureEditorViewProps> = ({
 
   const handleNotesPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const pasted = e.clipboardData.getData('text');
-    if (pasted && pasted.trim()) {
-      applyAutoFill(pasted, false);
-    }
+    if (!pasted || !pasted.trim()) return;
+
+    e.preventDefault();
+    const cleaned = cleanPastedLectureText(pasted);
+    const target = e.currentTarget;
+    const start = target.selectionStart ?? content.length;
+    const end = target.selectionEnd ?? content.length;
+    const nextContent = `${content.slice(0, start)}${cleaned}${content.slice(end)}`;
+
+    setContent(nextContent);
+    applyAutoFill(cleaned, false);
   };
 
   return (

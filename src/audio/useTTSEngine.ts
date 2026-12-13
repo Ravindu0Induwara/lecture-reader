@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Lecture, PlaybackSpeed, TextChunk, UserPreferences } from '../types/lecture';
-import { findChunkAtChar, findChunkAtTime1x, parseLectureText } from '../utils/textParser';
+import {
+  findChunkAtChar,
+  findChunkAtTime1x,
+  parseLectureText,
+  sanitizeForSpeech,
+} from '../utils/textParser';
 import { buildAudioCacheKey, sortBrowserVoices, synthesizeNeuralAudio } from './neuralTTS';
 
 export type PlayerStatus = 'idle' | 'playing' | 'paused';
@@ -204,7 +209,8 @@ export function useTTSEngine({
     (nextIdx: number) => {
       const nextChunk = chunksRef.current[nextIdx];
       if (!nextChunk || prefsRef.current.ttsEngine === 'browser') return;
-      getOrFetchNeuralAudioUrl(nextChunk.text).catch(() => {
+      const text = sanitizeForSpeech(nextChunk.text) || nextChunk.text;
+      getOrFetchNeuralAudioUrl(text).catch(() => {
         // Silent prefetch failure; will surface if actually played
       });
     },
@@ -246,13 +252,15 @@ export function useTTSEngine({
       setStatus('playing');
       statusRef.current = 'playing';
 
+      const speakableText = sanitizeForSpeech(chunk.text) || chunk.text;
+
       if (useNeural) {
         const controller = new AbortController();
         abortControllerRef.current = controller;
         setIsBuffering(true);
 
         try {
-          const audioUrl = await getOrFetchNeuralAudioUrl(chunk.text, controller.signal);
+          const audioUrl = await getOrFetchNeuralAudioUrl(speakableText, controller.signal);
           if (sessionTokenRef.current !== token) return;
 
           setIsBuffering(false);
@@ -316,7 +324,7 @@ export function useTTSEngine({
       }
 
       // Browser Web Speech API path
-      const utterance = new SpeechSynthesisUtterance(chunk.text);
+      const utterance = new SpeechSynthesisUtterance(speakableText);
       utterance.rate = speedRef.current;
 
       const availableVoices = window.speechSynthesis.getVoices();

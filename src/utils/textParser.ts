@@ -4,6 +4,48 @@ const CHARS_PER_SECOND_1X = 14.5;
 const MIN_CHUNK_DURATION_1X = 0.6;
 const MAX_CHUNK_LENGTH = 220;
 
+export function cleanPastedLectureText(raw: string): string {
+  const normalized = raw.replace(/\r\n/g, '\n');
+
+  const cleanedLines = normalized
+    .split('\n')
+    .map((line) => {
+      const trimmed = line.trim();
+      // Remove standalone markdown citation/image links like [PPT - ...](https://...) or [linkedin.com](https://...)
+      if (/^\[[^\]]+\]\(https?:\/\/[^)]+\)$/i.test(trimmed)) {
+        return '';
+      }
+      // Replace inline markdown links [label](url) -> label
+      let out = line.replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/gi, '$1');
+      // Remove any remaining bare URLs
+      out = out.replace(/https?:\/\/\S+/gi, '');
+      // Strip markdown bold/italic/code symbols
+      out = out.replace(/\*\*([^*]+)\*\*/g, '$1');
+      out = out.replace(/__([^_]+)__/g, '$1');
+      out = out.replace(/`([^`]+)`/g, '$1');
+      out = out.replace(/^\s*[-•*]\s+/, '');
+      // Normalize fancy quotes/dashes spacing
+      out = out.replace(/[ \t]+/g, ' ').trimEnd();
+      return out;
+    });
+
+  return cleanedLines
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+export function sanitizeForSpeech(text: string): string {
+  return text
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[#*_`~^|\\<>[\]{}]/g, ' ')
+    .replace(/[–—]/g, ', ')
+    .replace(/&/g, ' and ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function estimateChunkDuration1x(text: string): number {
   const trimmed = text.trim();
   if (!trimmed) return 0;
@@ -264,8 +306,9 @@ export function extractLectureMetadata(
     }
   }
 
-  // 2. Detect Lecture / Week / Module / Chapter number
-  const numRegex = /\b((?:Lecture|Lec|Week|Module|Chapter|Unit|Session|Part)\s*#?\s*\d{1,3})\b/i;
+  // 2. Detect Lecture / Week / Module / Chapter / Question number
+  const numRegex =
+    /\b((?:Lecture|Lec|Week|Module|Chapter|Unit|Session|Part|Question)\s*#?\s*\d{1,3}(?:\s*\([a-z0-9]+\))?)\b/i;
   let titleCandidateLineIdx = -1;
 
   for (let i = 0; i < Math.min(6, lines.length); i++) {
@@ -275,9 +318,10 @@ export function extractLectureMetadata(
       const rawNum = numMatch[1].replace(/\s+/g, ' ').replace(/#/g, '').trim();
       result.lectureNumber = rawNum.charAt(0).toUpperCase() + rawNum.slice(1);
 
-      // Check if the rest of the same line contains the lecture title (e.g. "Lecture 01: Cryptography")
+      // Check if the rest of the same line contains the lecture title (e.g. "Question 1 (d) – Firewall and IoT Security [6 Marks]")
       const remainder = cleanLine
         .replace(numMatch[0], '')
+        .replace(/\[\s*\d+\s*marks?\s*\]/gi, '')
         .replace(/^[\s:–—-]+/, '')
         .trim();
       if (remainder.length >= 3 && remainder.length <= 100 && !result.title) {
