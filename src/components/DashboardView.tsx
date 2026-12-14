@@ -270,6 +270,55 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </section>
       )}
 
+      {/* All Subjects (Main Primary Section) */}
+      {searchQuery.trim() === '' && (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-xl font-bold text-slate-900 dark:text-white">
+              <FolderOpen className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+              All Subjects
+            </h2>
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              {subjects.length} {subjects.length === 1 ? 'subject' : 'subjects'}
+            </span>
+          </div>
+          {subjects.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white/50 p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
+              No subjects yet. Click "Add Lecture Notes" to create your first subject and lecture.
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {subjects.map((subject) => {
+                const count = lectureCountBySubject.get(subject.id) || 0;
+                const color = getSubjectColor(subject.color);
+                return (
+                  <button
+                    key={subject.id}
+                    type="button"
+                    onClick={() => onOpenSubject(subject.id)}
+                    className={`group flex items-center justify-between rounded-2xl border border-slate-200/80 border-l-4 ${color.border} bg-white p-5 text-left shadow-xs transition hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-900`}
+                  >
+                    <div className="min-w-0 pr-3">
+                      <h3 className="truncate text-base font-semibold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
+                        {subject.name}
+                      </h3>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        {count} {count === 1 ? 'lecture' : 'lectures'}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold ${color.badge}`}
+                    >
+                      Open
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Recently Played Lectures */}
       {searchQuery.trim() === '' && (
         <section className="space-y-3">
@@ -281,7 +330,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
           {recentlyPlayed.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white/50 p-6 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
-              You haven't played any lectures yet. Pick one below to start listening!
+              You haven't played any lectures yet. Pick one above to start listening!
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -305,50 +354,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {recentlyOpened.map((l) => renderLectureCard(l, true))}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* All Subjects */}
-      {searchQuery.trim() === '' && (
-        <section className="space-y-3">
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900 dark:text-white">
-            <FolderOpen className="h-5 w-5 text-amber-600 dark:text-amber-400" />
-            All Subjects
-          </h2>
-          {subjects.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white/50 p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
-              No subjects yet. Click "Add Lecture Notes" to create your first subject and lecture.
-            </div>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {subjects.map((subject) => {
-                const count = lectureCountBySubject.get(subject.id) || 0;
-                const color = getSubjectColor(subject.color);
-                return (
-                  <button
-                    key={subject.id}
-                    type="button"
-                    onClick={() => onOpenSubject(subject.id)}
-                    className={`flex items-center justify-between rounded-2xl border border-slate-200/80 border-l-4 ${color.border} bg-white p-4 text-left shadow-xs transition hover:shadow-md dark:border-slate-800 dark:bg-slate-900`}
-                  >
-                    <div className="min-w-0">
-                      <h3 className="truncate text-base font-semibold text-slate-900 dark:text-white">
-                        {subject.name}
-                      </h3>
-                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        {count} {count === 1 ? 'lecture' : 'lectures'}
-                      </p>
-                    </div>
-                    <span
-                      className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium ${color.badge}`}
-                    >
-                      Open
-                    </span>
-                  </button>
-                );
-              })}
             </div>
           )}
         </section>
