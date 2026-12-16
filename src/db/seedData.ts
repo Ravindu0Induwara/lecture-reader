@@ -11,7 +11,6 @@ import {
 import type { Lecture, Subfolder, Subject } from '../types/lecture';
 
 const SEEDED_FLAG_KEY = 'lecture_reader_seeded_v2';
-const SUBFOLDERS_SEEDED_FLAG_KEY = 'lecture_reader_default_subfolders_v1';
 
 export const DEFAULT_SUBFOLDER_NAMES = ['2024', '2025', '2026', 'Lectures'];
 
@@ -29,16 +28,22 @@ export async function seedInitialDataIfEmpty(): Promise<{
   subjects: Subject[];
   lectures: Lecture[];
 }> {
-  if (localStorage.getItem(SEEDED_FLAG_KEY) === 'true') {
-    const [existingSubjects, existingLectures] = await Promise.all([
-      getAllSubjects(),
-      getAllLectures(),
-    ]);
+  const [existingSubjects, existingLectures] = await Promise.all([
+    getAllSubjects(),
+    getAllLectures(),
+  ]);
+
+  if (existingSubjects.length > 0 || existingLectures.length > 0) {
+    if (localStorage.getItem(SEEDED_FLAG_KEY) !== 'true') {
+      localStorage.setItem(SEEDED_FLAG_KEY, 'true');
+    }
     return { subjects: existingSubjects, lectures: existingLectures };
   }
 
-  // Clear previous sample data and seed the user's 7 subjects with no lecture notes
-  await clearAllSubjectsAndLectures();
+  // Only clear if migrating from v1 with no lectures; never wipe user lectures
+  if (localStorage.getItem(SEEDED_FLAG_KEY) !== 'true') {
+    await clearAllSubjectsAndLectures();
+  }
 
   const now = Date.now();
   const subjects: Subject[] = USER_SUBJECT_NAMES.map((name, idx) => ({
@@ -63,10 +68,6 @@ export async function seedInitialDataIfEmpty(): Promise<{
 
 export async function ensureDefaultSubfolders(subjects: Subject[]): Promise<Subfolder[]> {
   const existingFolders = await getAllSubfolders();
-  if (localStorage.getItem(SUBFOLDERS_SEEDED_FLAG_KEY) === 'true') {
-    return existingFolders;
-  }
-
   const now = Date.now();
   const created: Subfolder[] = [];
 
@@ -91,6 +92,5 @@ export async function ensureDefaultSubfolders(subjects: Subject[]): Promise<Subf
     }
   }
 
-  localStorage.setItem(SUBFOLDERS_SEEDED_FLAG_KEY, 'true');
   return [...existingFolders, ...created].sort((a, b) => a.name.localeCompare(b.name));
 }

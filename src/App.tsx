@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
+  Download,
   FolderOpen,
   Headphones,
   LayoutDashboard,
@@ -8,6 +9,7 @@ import {
   Plus,
   SlidersHorizontal,
   Sun,
+  Upload,
 } from 'lucide-react';
 import { useTTSEngine } from './audio/useTTSEngine';
 import { AudioPlayerBar } from './components/AudioPlayerBar';
@@ -420,6 +422,66 @@ export function App() {
     [readingLectureId, tts]
   );
 
+  const handleExportBackup = useCallback(() => {
+    const payload = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      subjects,
+      subfolders,
+      lectures,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lecture-reader-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [subjects, subfolders, lectures]);
+
+  const handleImportBackup = useCallback(
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text) as {
+          subjects?: Subject[];
+          subfolders?: Subfolder[];
+          lectures?: Lecture[];
+        };
+        const importedSubjects = Array.isArray(data.subjects) ? data.subjects : [];
+        const importedFolders = Array.isArray(data.subfolders) ? data.subfolders : [];
+        const importedLectures = Array.isArray(data.lectures) ? data.lectures : [];
+
+        for (const s of importedSubjects) await saveSubject(s);
+        for (const f of importedFolders) await saveSubfolder(f);
+        for (const l of importedLectures) await saveLecture(l);
+
+        // Merge into state without duplicates
+        setSubjects((prev) => {
+          const map = new Map(prev.map((s) => [s.id, s]));
+          importedSubjects.forEach((s) => map.set(s.id, s));
+          return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+        });
+        setSubfolders((prev) => {
+          const map = new Map(prev.map((f) => [f.id, f]));
+          importedFolders.forEach((f) => map.set(f.id, f));
+          return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+        });
+        setLectures((prev) => {
+          const map = new Map(prev.map((l) => [l.id, l]));
+          importedLectures.forEach((l) => map.set(l.id, l));
+          return Array.from(map.values());
+        });
+      } catch {
+        alert('Invalid backup file. Please select a valid Lecture Reader .json backup.');
+      }
+    },
+    []
+  );
+
   const readingLecture = useMemo(() => {
     if (readingLectureId) {
       return lectures.find((l) => l.id === readingLectureId) || null;
@@ -566,6 +628,30 @@ export function App() {
         </nav>
 
         <div className="space-y-1 border-t border-slate-100 pt-4 dark:border-slate-800">
+          <div className="flex items-center gap-1.5 pb-1">
+            <button
+              type="button"
+              onClick={handleExportBackup}
+              title="Export all subjects and lectures to a backup file"
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Backup
+            </button>
+            <label
+              title="Restore subjects and lectures from a backup file"
+              className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Restore
+              <input
+                type="file"
+                accept="application/json,.json"
+                onChange={handleImportBackup}
+                className="hidden"
+              />
+            </label>
+          </div>
           <button
             type="button"
             onClick={() => setIsVoiceModalOpen(true)}
