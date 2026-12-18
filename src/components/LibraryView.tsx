@@ -69,7 +69,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onDeleteLecture,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<SortOption>('recent');
+  const [sortBy, setSortBy] = useState<SortOption>('alpha');
 
   const [isCreatingSubject, setIsCreatingSubject] = useState(false);
   const [newSubjectName, setNewSubjectName] = useState('');
