@@ -1,8 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpDown,
   BookOpen,
   Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Clock,
   CornerDownRight,
   Edit3,
@@ -91,6 +95,43 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   const [confirmDeleteSubjectId, setConfirmDeleteSubjectId] = useState<string | null>(null);
   const [confirmDeleteFolderId, setConfirmDeleteFolderId] = useState<string | null>(null);
   const [confirmDeleteLectureId, setConfirmDeleteLectureId] = useState<string | null>(null);
+
+  const [expandedSubjectIds, setExpandedSubjectIds] = useState<Set<string>>(() =>
+    selectedSubjectId ? new Set([selectedSubjectId]) : new Set()
+  );
+
+  useEffect(() => {
+    if (selectedSubjectId) {
+      setExpandedSubjectIds((prev) => {
+        if (prev.has(selectedSubjectId)) return prev;
+        const next = new Set(prev);
+        next.add(selectedSubjectId);
+        return next;
+      });
+    }
+  }, [selectedSubjectId]);
+
+  const toggleSubjectExpanded = (subjectId: string) => {
+    setExpandedSubjectIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(subjectId)) {
+        next.delete(subjectId);
+      } else {
+        next.add(subjectId);
+      }
+      return next;
+    });
+  };
+
+  const anySubjectExpanded = expandedSubjectIds.size > 0;
+
+  const handleToggleAllSubjects = () => {
+    if (anySubjectExpanded) {
+      setExpandedSubjectIds(new Set());
+    } else {
+      setExpandedSubjectIds(new Set(subjects.map((s) => s.id)));
+    }
+  };
 
   const subjectMap = useMemo(() => {
     const map = new Map<string, Subject>();
@@ -267,9 +308,31 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         {/* Left Subject & Subfolder Tree */}
         <aside className="space-y-2 lg:col-span-4">
           <div className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-            <h2 className="mb-2 px-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Subject Folders
-            </h2>
+            <div className="mb-2 flex items-center justify-between px-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Subject Folders
+              </h2>
+              {subfolders.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleToggleAllSubjects}
+                  title={anySubjectExpanded ? 'Minimize all subject folders' : 'Expand all subject folders'}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                >
+                  {anySubjectExpanded ? (
+                    <>
+                      <ChevronsDownUp className="h-3.5 w-3.5" />
+                      Minimize all
+                    </>
+                  ) : (
+                    <>
+                      <ChevronsUpDown className="h-3.5 w-3.5" />
+                      Expand all
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
 
             <button
               type="button"
@@ -298,6 +361,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                 const isRenaming = renamingSubjectId === subj.id;
                 const isConfirmingDelete = confirmDeleteSubjectId === subj.id;
                 const subjectFolders = subfoldersBySubject.get(subj.id) || [];
+                const isExpanded =
+                  expandedSubjectIds.has(subj.id) || creatingSubfolderForSubjectId === subj.id;
 
                 return (
                   <div key={subj.id} className="space-y-0.5">
@@ -364,11 +429,39 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                           </div>
                         </div>
                       ) : (
-                        <div className="flex items-center justify-between px-3 py-2">
+                        <div className="flex items-center justify-between px-2 py-2">
+                          {subjectFolders.length > 0 ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleSubjectExpanded(subj.id);
+                              }}
+                              title={isExpanded ? 'Minimize subfolders' : 'Expand subfolders'}
+                              aria-label={isExpanded ? 'Minimize subfolders' : 'Expand subfolders'}
+                              className="mr-1 rounded-md p-0.5 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="h-3.5 w-3.5" />
+                              ) : (
+                                <ChevronRight className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          ) : (
+                            <span className="mr-1 w-4.5 shrink-0" />
+                          )}
+
                           <button
                             type="button"
-                            onClick={() => onSelectSubject(subj.id)}
-                            className={`flex min-w-0 flex-1 items-center gap-2.5 text-left text-sm font-medium ${
+                            onClick={() => {
+                              onSelectSubject(subj.id);
+                              setExpandedSubjectIds((prev) => {
+                                const next = new Set(prev);
+                                next.add(subj.id);
+                                return next;
+                              });
+                            }}
+                            className={`flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium ${
                               isSelected || isSubjectActive
                                 ? 'text-indigo-700 dark:text-indigo-300'
                                 : 'text-slate-700 dark:text-slate-300'
@@ -448,7 +541,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     )}
 
                     {/* Subfolders List */}
-                    {subjectFolders.length > 0 && (
+                    {isExpanded && subjectFolders.length > 0 && (
                       <div className="ml-5 space-y-0.5 border-l border-slate-200 pl-2 dark:border-slate-800">
                         {subjectFolders.map((folder) => {
                           const folderCount = lectureCountByFolder.get(folder.id) || 0;
