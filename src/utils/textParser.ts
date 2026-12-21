@@ -35,8 +35,76 @@ export function cleanPastedLectureText(raw: string): string {
     .trim();
 }
 
+const MIXED_CASE_ACRONYMS: Record<string, string> = {
+  QoS: 'Q O S',
+  QoE: 'Q O E',
+  IoT: 'I O T',
+  IIoT: 'I I O T',
+  DoS: 'D O S',
+  DDoS: 'D D O S',
+  VoIP: 'V O I P',
+  PoE: 'P O E',
+  SoC: 'S O C',
+  MitM: 'M I T M',
+  MiTM: 'M I T M',
+  IPv4: 'I P v 4',
+  IPv6: 'I P v 6',
+  SaaS: 'S A A S',
+  PaaS: 'P A A S',
+  IaaS: 'I A A S',
+  macOS: 'mac O S',
+  iOS: 'i O S',
+};
+
+// Uppercase tokens that should be pronounced as words or kept intact (not spelled letter-by-letter)
+const KEEP_AS_WORD_UPPERCASE = new Set([
+  // Pronounceable acronyms
+  'RAM', 'ROM', 'PIN', 'SIM', 'BIOS', 'JSON', 'YAML', 'JPEG', 'GIF', 'NASA', 'NATO',
+  'RADAR', 'LASER', 'ASCII', 'ANSI', 'CRUD', 'REST', 'SOAP', 'RAID', 'PING',
+  // Roman numerals
+  'II', 'III', 'IV', 'VI', 'VII', 'VIII', 'IX', 'XI', 'XII',
+  // Common English words that may appear in ALL-CAPS headings
+  'TO', 'OF', 'IN', 'ON', 'AT', 'BY', 'OR', 'AS', 'IS', 'IF', 'AN', 'BE', 'DO', 'GO',
+  'NO', 'SO', 'UP', 'WE', 'HE', 'ME', 'MY', 'US', 'AM', 'OK',
+  'THE', 'AND', 'FOR', 'NOT', 'BUT', 'ARE', 'WAS', 'ALL', 'ANY', 'CAN', 'HAD', 'HAS',
+  'HER', 'HIS', 'HOW', 'ITS', 'LET', 'MAY', 'NEW', 'NOW', 'OLD', 'ONE', 'OUR', 'OUT',
+  'OWN', 'RUN', 'SAY', 'SEE', 'SET', 'SHE', 'TOO', 'TWO', 'USE', 'WAY', 'WHO', 'WHY',
+  'YOU', 'YES', 'END', 'TOP', 'LOW', 'HIGH', 'PART', 'UNIT', 'WEEK', 'TEST', 'EXAM',
+  'NOTE', 'PAGE', 'STEP', 'CASE', 'DATA', 'FILE', 'CODE', 'USER', 'HOST', 'PORT',
+  'LINK', 'NODE', 'KEY', 'BITS', 'BYTE', 'MARK', 'MARKS', 'REAL', 'TIME', 'FAST',
+]);
+
+function expandAcronymsForSpeech(text: string): string {
+  // 1. Replace known mixed-case acronyms (e.g., QoS -> Q O S, IoT -> I O T, DoS -> D O S)
+  let out = text.replace(/\b[A-Za-z0-9]{2,8}\b/g, (token) => {
+    if (Object.prototype.hasOwnProperty.call(MIXED_CASE_ACRONYMS, token)) {
+      return MIXED_CASE_ACRONYMS[token];
+    }
+    return token;
+  });
+
+  // 2. Replace pluralized uppercase acronyms (e.g., APIs -> A P I's, URLs -> U R L's, QOSs)
+  out = out.replace(/\b([A-Z]{2,5})s\b/g, (full, base: string) => {
+    if (KEEP_AS_WORD_UPPERCASE.has(base)) return full;
+    return `${base.split('').join(' ')}'s`;
+  });
+
+  // 3. Replace uppercase acronyms with trailing digits (e.g., MD5 -> M D 5, POP3 -> P O P 3, SHA256 -> S H A 256)
+  out = out.replace(/\b([A-Z]{2,5})(\d{1,4})\b/g, (_full, letters: string, digits: string) => {
+    return `${letters.split('').join(' ')} ${digits}`;
+  });
+
+  // 4. Replace standalone 2-6 letter uppercase acronyms (e.g., QOS -> Q O S, PRI -> P R I, TCP -> T C P)
+  out = out.replace(/\b([A-Z]{2,6})\b/g, (token) => {
+    if (KEEP_AS_WORD_UPPERCASE.has(token)) return token;
+    return token.split('').join(' ');
+  });
+
+  return out;
+}
+
 export function sanitizeForSpeech(text: string): string {
-  return text
+  const cleaned = text
     .replace(/https?:\/\/\S+/gi, '')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/[#*_`~^|\\<>[\]{}]/g, ' ')
@@ -44,6 +112,8 @@ export function sanitizeForSpeech(text: string): string {
     .replace(/&/g, ' and ')
     .replace(/\s+/g, ' ')
     .trim();
+
+  return expandAcronymsForSpeech(cleaned);
 }
 
 export function estimateChunkDuration1x(text: string): number {
