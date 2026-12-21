@@ -674,6 +674,18 @@ export function App() {
               <Moon className="h-4 w-4 text-slate-500" />
             )}
           </button>
+
+          <div className="mt-2 border-t border-slate-100 px-3 pt-2.5 text-[11px] text-slate-400 dark:border-slate-800/80 dark:text-slate-500">
+            Developed by{' '}
+            <a
+              href="https://github.com/Ravindu0Induwara"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-slate-600 transition hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400"
+            >
+              Ravindu Induwara
+            </a>
+          </div>
         </div>
       </aside>
 
@@ -811,6 +823,18 @@ export function App() {
             onReturnToFullLecture={() => tts.returnToFullLecture(true)}
           />
         )}
+
+        <footer className="mx-auto mt-10 max-w-6xl border-t border-slate-200/70 pt-4 text-center text-xs text-slate-400 dark:border-slate-800/80 dark:text-slate-500">
+          Lecture Reader — Developed by{' '}
+          <a
+            href="https://github.com/Ravindu0Induwara"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-slate-600 transition hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400"
+          >
+            Ravindu Induwara
+          </a>
+        </footer>
       </main>
 
       {/* Persistent Audio Player Bar */}
