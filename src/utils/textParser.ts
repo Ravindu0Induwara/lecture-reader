@@ -35,59 +35,91 @@ export function cleanPastedLectureText(raw: string): string {
     .trim();
 }
 
-const MIXED_CASE_ACRONYMS: Record<string, string> = {
-  QoS: 'Q, O, S',
-  Qos: 'Q, O, S',
-  qos: 'Q, O, S',
-  QoE: 'Q, O, E',
-  Pri: 'P, R, I',
-  Bri: 'B, R, I',
-  IoT: 'I, O, T',
-  Iot: 'I, O, T',
-  IIoT: 'I, I, O, T',
-  DoS: 'D, O, S',
-  DDoS: 'D, D, O, S',
-  VoIP: 'V, O, I, P',
-  PoE: 'P, O, E',
-  SoC: 'S, O, C',
-  MitM: 'M, I, T, M',
-  MiTM: 'M, I, T, M',
-  IPv4: 'I, P, v 4',
-  IPv6: 'I, P, v 6',
-  SaaS: 'S, A, A, S',
-  PaaS: 'P, A, A, S',
-  IaaS: 'I, A, A, S',
-  macOS: 'mac O, S',
-  iOS: 'i, O, S',
+// Only expand acronyms/abbreviations that TTS engines commonly misread as words
+// (e.g., QOS -> "course", PRI -> "pre", IoT -> "yot", DoS -> "doss").
+// Standard acronyms like UI, API, iOS, CPU, HTTP, TCP, DNS, AI, etc. are already
+// pronounced naturally by TTS engines and should be left untouched.
+const PRONUNCIATION_OVERRIDES: Record<string, string> = {
+  // Mixed-case & uppercase ambiguous acronyms (case-sensitive keys)
+  QOS: 'Q O S',
+  QoS: 'Q O S',
+  Qos: 'Q O S',
+  qos: 'Q O S',
+  QoE: 'Q O E',
+  QOE: 'Q O E',
+  PRI: 'P R I',
+  Pri: 'P R I',
+  BRI: 'B R I',
+  Bri: 'B R I',
+  IOT: 'I O T',
+  IoT: 'I O T',
+  Iot: 'I O T',
+  IIoT: 'I I O T',
+  DOS: 'D O S',
+  DoS: 'D O S',
+  DDoS: 'D D O S',
+  DDOS: 'D D O S',
+  VoIP: 'V O I P',
+  VOIP: 'V O I P',
+  PoE: 'P O E',
+  POE: 'P O E',
+  SoC: 'S O C',
+  SOC: 'S O C',
+  MitM: 'M I T M',
+  MiTM: 'M I T M',
+  MITM: 'M I T M',
+  SaaS: 'S A A S',
+  SAAS: 'S A A S',
+  PaaS: 'P A A S',
+  PAAS: 'P A A S',
+  IaaS: 'I A A S',
+  IAAS: 'I A A S',
+  IOS: 'iOS',
   WiFi: 'Wi-Fi',
+  WIFI: 'Wi-Fi',
+  OSI: 'O S I',
+  ACL: 'A C L',
+  BGP: 'B G P',
+  OSPF: 'O S P F',
+  EIGRP: 'E I G R P',
+  ISDN: 'I S D N',
+  SNMP: 'S N M P',
+  SMTP: 'S M T P',
+  ICMP: 'I C M P',
+  CIDR: 'C I D R',
+  MTU: 'M T U',
+  TTL: 'T T L',
+  SYN: 'S Y N',
+  ACK: 'A C K',
+  ARP: 'A R P',
+  RARP: 'R A R P',
+  SLA: 'S L A',
+  MIB: 'M I B',
+  OID: 'O I D',
+  VLAN: 'V LAN',
+  WLAN: 'W LAN',
+  NAT: 'N A T',
+  PAT: 'P A T',
+  GUI: 'G U I',
+  CLI: 'C L I',
+  URI: 'U R I',
+  API: 'A P I',
+  SDK: 'S D K',
+  IDE: 'I D E',
+  SQL: 'S Q L',
+  SSH: 'S S H',
+  SSL: 'S S L',
+  TLS: 'T L S',
+  MFA: 'M F A',
+  OTP: 'O T P',
+  PIN: 'pin',
+  IPv4: 'I P v 4',
+  IPv6: 'I P v 6',
+  macOS: 'mac O S',
 };
 
-// Uppercase tokens that should be pronounced as words or kept intact (not spelled letter-by-letter)
-const KEEP_AS_WORD_UPPERCASE = new Set([
-  // Pronounceable acronyms
-  'RAM', 'ROM', 'PIN', 'SIM', 'BIOS', 'JSON', 'YAML', 'JPEG', 'GIF', 'NASA', 'NATO',
-  'RADAR', 'LASER', 'ASCII', 'ANSI', 'CRUD', 'REST', 'SOAP', 'RAID', 'PING',
-  // Roman numerals
-  'II', 'III', 'IV', 'VI', 'VII', 'VIII', 'IX', 'XI', 'XII',
-  // Common English words that may appear in ALL-CAPS headings
-  'TO', 'OF', 'IN', 'ON', 'AT', 'BY', 'OR', 'AS', 'IS', 'IF', 'AN', 'BE', 'DO', 'GO',
-  'NO', 'SO', 'UP', 'WE', 'HE', 'ME', 'MY', 'US', 'AM', 'OK',
-  'THE', 'AND', 'FOR', 'NOT', 'BUT', 'ARE', 'WAS', 'ALL', 'ANY', 'CAN', 'HAD', 'HAS',
-  'HER', 'HIS', 'HOW', 'ITS', 'LET', 'MAY', 'NEW', 'NOW', 'OLD', 'ONE', 'OUR', 'OUT',
-  'OWN', 'RUN', 'SAY', 'SEE', 'SET', 'SHE', 'TOO', 'TWO', 'USE', 'WAY', 'WHO', 'WHY',
-  'YOU', 'YES', 'END', 'TOP', 'LOW', 'HIGH', 'PART', 'UNIT', 'WEEK', 'TEST', 'EXAM',
-  'NOTE', 'PAGE', 'STEP', 'CASE', 'DATA', 'FILE', 'CODE', 'USER', 'HOST', 'PORT',
-  'LINK', 'NODE', 'KEY', 'BITS', 'BYTE', 'MARK', 'MARKS', 'REAL', 'TIME', 'FAST',
-]);
-
-function spellOutLetters(letters: string): string {
-  // Comma-separated letters force TTS engines to pronounce each letter distinctly
-  // instead of blending into a word (e.g., PRI -> "P, R, I", never "pre")
-  return letters.split('').join(', ');
-}
-
 function expandAcronymsForSpeech(text: string): string {
-  // 0. Expand common academic/technical abbreviations & units for natural lecturer speech
+  // 1. Expand common academic/technical abbreviations & units for natural lecturer speech
   let out = text
     .replace(/\be\.g\.(?:,)?/gi, 'for example,')
     .replace(/\bi\.e\.(?:,)?/gi, 'that is,')
@@ -105,30 +137,20 @@ function expandAcronymsForSpeech(text: string): string {
     .replace(/(\d+(?:\.\d+)?)\s*MB\b/g, '$1 megabytes')
     .replace(/(\d+(?:\.\d+)?)\s*KB\b/g, '$1 kilobytes');
 
-  // 1. Replace known mixed-case acronyms (e.g., QoS -> Q, O, S, Pri -> P, R, I)
+  // 2. Replace specific ambiguous acronyms with smooth space-separated letters (no commas)
   out = out.replace(/(?<![A-Za-z0-9])[A-Za-z0-9]{2,8}(?![A-Za-z0-9])/g, (token) => {
-    if (Object.prototype.hasOwnProperty.call(MIXED_CASE_ACRONYMS, token)) {
-      return MIXED_CASE_ACRONYMS[token];
+    if (Object.prototype.hasOwnProperty.call(PRONUNCIATION_OVERRIDES, token)) {
+      return PRONUNCIATION_OVERRIDES[token];
     }
     return token;
   });
 
-  // 2. Replace pluralized uppercase acronyms (e.g., APIs -> A, P, I's)
-  out = out.replace(/(?<![A-Za-z0-9])([A-Z]{2,5})s(?![A-Za-z0-9])/g, (full, base: string) => {
-    if (KEEP_AS_WORD_UPPERCASE.has(base)) return full;
-    return `${spellOutLetters(base)}'s`;
-  });
-
-  // 3. Replace uppercase acronyms with trailing digits (e.g., MD5 -> M, D, 5, SHA256 -> S, H, A, 256)
-  out = out.replace(
-    /(?<![A-Za-z0-9])([A-Z]{2,5})(\d{1,4})(?![A-Za-z0-9])/g,
-    (_full, letters: string, digits: string) => `${spellOutLetters(letters)}, ${digits}`
-  );
-
-  // 4. Replace standalone 2-6 letter uppercase acronyms (e.g., QOS -> Q, O, S, PRI -> P, R, I)
-  out = out.replace(/(?<![A-Za-z0-9])([A-Z]{2,6})(?![A-Za-z0-9])/g, (token) => {
-    if (KEEP_AS_WORD_UPPERCASE.has(token)) return token;
-    return spellOutLetters(token);
+  // 3. Replace pluralized overrides (e.g., APIs -> A P Is, QOSs -> Q O Ss)
+  out = out.replace(/(?<![A-Za-z0-9])([A-Za-z]{2,6})s(?![A-Za-z0-9])/g, (full, base: string) => {
+    if (Object.prototype.hasOwnProperty.call(PRONUNCIATION_OVERRIDES, base)) {
+      return `${PRONUNCIATION_OVERRIDES[base]}s`;
+    }
+    return full;
   });
 
   return out;

@@ -324,14 +324,18 @@ export function useTTSEngine({
             const nextIdx = chunkIdx + 1;
             if (nextIdx < chunksRef.current.length) {
               persistCurrentProgress(false);
-              const basePauseMs = chunk.isHeading ? 420 : chunk.isParagraphEnd ? 300 : 100;
-              const pauseMs = Math.round(basePauseMs / Math.max(0.75, speedRef.current));
-              pauseTimerRef.current = window.setTimeout(() => {
-                pauseTimerRef.current = null;
-                if (sessionTokenRef.current === token) {
-                  speakChunk(nextIdx, true);
-                }
-              }, pauseMs);
+              const basePauseMs = chunk.isHeading ? 300 : chunk.isParagraphEnd ? 220 : 0;
+              if (basePauseMs === 0) {
+                speakChunk(nextIdx, true);
+              } else {
+                const pauseMs = Math.round(basePauseMs / Math.max(0.75, speedRef.current));
+                pauseTimerRef.current = window.setTimeout(() => {
+                  pauseTimerRef.current = null;
+                  if (sessionTokenRef.current === token) {
+                    speakChunk(nextIdx, true);
+                  }
+                }, pauseMs);
+              }
             } else {
               setStatus('idle');
               statusRef.current = 'idle';
@@ -388,14 +392,18 @@ export function useTTSEngine({
         const nextIdx = chunkIdx + 1;
         if (nextIdx < chunksRef.current.length) {
           persistCurrentProgress(false);
-          const basePauseMs = chunk.isHeading ? 420 : chunk.isParagraphEnd ? 300 : 100;
-          const pauseMs = Math.round(basePauseMs / Math.max(0.75, speedRef.current));
-          pauseTimerRef.current = window.setTimeout(() => {
-            pauseTimerRef.current = null;
-            if (sessionTokenRef.current === token) {
-              speakChunk(nextIdx, true);
-            }
-          }, pauseMs);
+          const basePauseMs = chunk.isHeading ? 300 : chunk.isParagraphEnd ? 220 : 0;
+          if (basePauseMs === 0) {
+            speakChunk(nextIdx, true);
+          } else {
+            const pauseMs = Math.round(basePauseMs / Math.max(0.75, speedRef.current));
+            pauseTimerRef.current = window.setTimeout(() => {
+              pauseTimerRef.current = null;
+              if (sessionTokenRef.current === token) {
+                speakChunk(nextIdx, true);
+              }
+            }, pauseMs);
+          }
         } else {
           setStatus('idle');
           statusRef.current = 'idle';
