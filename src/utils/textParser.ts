@@ -36,24 +36,30 @@ export function cleanPastedLectureText(raw: string): string {
 }
 
 const MIXED_CASE_ACRONYMS: Record<string, string> = {
-  QoS: 'Q O S',
-  QoE: 'Q O E',
-  IoT: 'I O T',
-  IIoT: 'I I O T',
-  DoS: 'D O S',
-  DDoS: 'D D O S',
-  VoIP: 'V O I P',
-  PoE: 'P O E',
-  SoC: 'S O C',
-  MitM: 'M I T M',
-  MiTM: 'M I T M',
-  IPv4: 'I P v 4',
-  IPv6: 'I P v 6',
-  SaaS: 'S A A S',
-  PaaS: 'P A A S',
-  IaaS: 'I A A S',
-  macOS: 'mac O S',
-  iOS: 'i O S',
+  QoS: 'Q, O, S',
+  Qos: 'Q, O, S',
+  qos: 'Q, O, S',
+  QoE: 'Q, O, E',
+  Pri: 'P, R, I',
+  Bri: 'B, R, I',
+  IoT: 'I, O, T',
+  Iot: 'I, O, T',
+  IIoT: 'I, I, O, T',
+  DoS: 'D, O, S',
+  DDoS: 'D, D, O, S',
+  VoIP: 'V, O, I, P',
+  PoE: 'P, O, E',
+  SoC: 'S, O, C',
+  MitM: 'M, I, T, M',
+  MiTM: 'M, I, T, M',
+  IPv4: 'I, P, v 4',
+  IPv6: 'I, P, v 6',
+  SaaS: 'S, A, A, S',
+  PaaS: 'P, A, A, S',
+  IaaS: 'I, A, A, S',
+  macOS: 'mac O, S',
+  iOS: 'i, O, S',
+  WiFi: 'Wi-Fi',
 };
 
 // Uppercase tokens that should be pronounced as words or kept intact (not spelled letter-by-letter)
@@ -74,30 +80,55 @@ const KEEP_AS_WORD_UPPERCASE = new Set([
   'LINK', 'NODE', 'KEY', 'BITS', 'BYTE', 'MARK', 'MARKS', 'REAL', 'TIME', 'FAST',
 ]);
 
+function spellOutLetters(letters: string): string {
+  // Comma-separated letters force TTS engines to pronounce each letter distinctly
+  // instead of blending into a word (e.g., PRI -> "P, R, I", never "pre")
+  return letters.split('').join(', ');
+}
+
 function expandAcronymsForSpeech(text: string): string {
-  // 1. Replace known mixed-case acronyms (e.g., QoS -> Q O S, IoT -> I O T, DoS -> D O S)
-  let out = text.replace(/\b[A-Za-z0-9]{2,8}\b/g, (token) => {
+  // 0. Expand common academic/technical abbreviations & units for natural lecturer speech
+  let out = text
+    .replace(/\be\.g\.(?:,)?/gi, 'for example,')
+    .replace(/\bi\.e\.(?:,)?/gi, 'that is,')
+    .replace(/\betc\./gi, 'et cetera')
+    .replace(/\bvs\.?(?=\s|$)/gi, 'versus')
+    .replace(/(\d+(?:\.\d+)?)\s*Gbps\b/g, '$1 gigabits per second')
+    .replace(/(\d+(?:\.\d+)?)\s*Mbps\b/g, '$1 megabits per second')
+    .replace(/(\d+(?:\.\d+)?)\s*Kbps\b/gi, '$1 kilobits per second')
+    .replace(/(\d+(?:\.\d+)?)\s*GHz\b/g, '$1 gigahertz')
+    .replace(/(\d+(?:\.\d+)?)\s*MHz\b/g, '$1 megahertz')
+    .replace(/(\d+(?:\.\d+)?)\s*kHz\b/gi, '$1 kilohertz')
+    .replace(/(\d+(?:\.\d+)?)\s*ms\b/g, '$1 milliseconds')
+    .replace(/(\d+(?:\.\d+)?)\s*TB\b/g, '$1 terabytes')
+    .replace(/(\d+(?:\.\d+)?)\s*GB\b/g, '$1 gigabytes')
+    .replace(/(\d+(?:\.\d+)?)\s*MB\b/g, '$1 megabytes')
+    .replace(/(\d+(?:\.\d+)?)\s*KB\b/g, '$1 kilobytes');
+
+  // 1. Replace known mixed-case acronyms (e.g., QoS -> Q, O, S, Pri -> P, R, I)
+  out = out.replace(/(?<![A-Za-z0-9])[A-Za-z0-9]{2,8}(?![A-Za-z0-9])/g, (token) => {
     if (Object.prototype.hasOwnProperty.call(MIXED_CASE_ACRONYMS, token)) {
       return MIXED_CASE_ACRONYMS[token];
     }
     return token;
   });
 
-  // 2. Replace pluralized uppercase acronyms (e.g., APIs -> A P I's, URLs -> U R L's, QOSs)
-  out = out.replace(/\b([A-Z]{2,5})s\b/g, (full, base: string) => {
+  // 2. Replace pluralized uppercase acronyms (e.g., APIs -> A, P, I's)
+  out = out.replace(/(?<![A-Za-z0-9])([A-Z]{2,5})s(?![A-Za-z0-9])/g, (full, base: string) => {
     if (KEEP_AS_WORD_UPPERCASE.has(base)) return full;
-    return `${base.split('').join(' ')}'s`;
+    return `${spellOutLetters(base)}'s`;
   });
 
-  // 3. Replace uppercase acronyms with trailing digits (e.g., MD5 -> M D 5, POP3 -> P O P 3, SHA256 -> S H A 256)
-  out = out.replace(/\b([A-Z]{2,5})(\d{1,4})\b/g, (_full, letters: string, digits: string) => {
-    return `${letters.split('').join(' ')} ${digits}`;
-  });
+  // 3. Replace uppercase acronyms with trailing digits (e.g., MD5 -> M, D, 5, SHA256 -> S, H, A, 256)
+  out = out.replace(
+    /(?<![A-Za-z0-9])([A-Z]{2,5})(\d{1,4})(?![A-Za-z0-9])/g,
+    (_full, letters: string, digits: string) => `${spellOutLetters(letters)}, ${digits}`
+  );
 
-  // 4. Replace standalone 2-6 letter uppercase acronyms (e.g., QOS -> Q O S, PRI -> P R I, TCP -> T C P)
-  out = out.replace(/\b([A-Z]{2,6})\b/g, (token) => {
+  // 4. Replace standalone 2-6 letter uppercase acronyms (e.g., QOS -> Q, O, S, PRI -> P, R, I)
+  out = out.replace(/(?<![A-Za-z0-9])([A-Z]{2,6})(?![A-Za-z0-9])/g, (token) => {
     if (KEEP_AS_WORD_UPPERCASE.has(token)) return token;
-    return token.split('').join(' ');
+    return spellOutLetters(token);
   });
 
   return out;
@@ -110,10 +141,18 @@ export function sanitizeForSpeech(text: string): string {
     .replace(/[#*_`~^|\\<>[\]{}]/g, ' ')
     .replace(/[–—]/g, ', ')
     .replace(/&/g, ' and ')
+    // Smooth lecturer pause on leading list numbers ("1. Check" -> "1, Check")
+    .replace(/^(\d{1,3})\.\s+/, '$1, ')
+    // Smooth pause after colons introducing explanations
+    .replace(/:\s+/g, ', ')
+    .replace(/\s*\/\s*/g, ' slash ')
     .replace(/\s+/g, ' ')
     .trim();
 
-  return expandAcronymsForSpeech(cleaned);
+  return expandAcronymsForSpeech(cleaned)
+    .replace(/,\s*,+/g, ',')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function estimateChunkDuration1x(text: string): number {
@@ -179,17 +218,31 @@ function splitLongSentence(sentence: string, baseOffset: number): Array<{ text: 
 function splitIntoSentences(text: string, paragraphStartChar: number): Array<{ text: string; startChar: number; endChar: number }> {
   // Match sentence-like segments preserving exact character offsets
   const sentenceRegex = /[^.!?\n]+(?:[.!?]+(?=\s|$)|$|\n)/g;
-  const rawSegments: Array<{ text: string; startChar: number; endChar: number }> = [];
+  const initialSegments: Array<{ text: string; startChar: number; endChar: number }> = [];
   let match: RegExpExecArray | null;
 
   while ((match = sentenceRegex.exec(text)) !== null) {
     const seg = match[0];
     if (!seg.trim()) continue;
-    rawSegments.push({
+    initialSegments.push({
       text: seg,
       startChar: paragraphStartChar + match.index,
       endChar: paragraphStartChar + match.index + seg.length,
     });
+  }
+
+  // Merge false sentence breaks on numbered list prefixes ("1.") and abbreviations ("e.g.", "i.e.", "vs.", "etc.")
+  const rawSegments: Array<{ text: string; startChar: number; endChar: number }> = [];
+  const noBreakSuffix = /(?:^|\s)(?:\d{1,3}|[a-z]|e\.g|i\.e|etc|vs|Dr|Prof|Mr|Mrs|Ms|Fig|No|Vol|approx)\.$/i;
+
+  for (const seg of initialSegments) {
+    const prev = rawSegments[rawSegments.length - 1];
+    if (prev && noBreakSuffix.test(prev.text.trim())) {
+      prev.text = `${prev.text}${seg.text}`;
+      prev.endChar = seg.endChar;
+    } else {
+      rawSegments.push({ ...seg });
+    }
   }
 
   if (rawSegments.length === 0 && text.trim()) {
@@ -270,13 +323,16 @@ export function parseLectureText(content: string): {
     );
 
     const paragraphChunks: TextChunk[] = [];
-    for (const seg of sentenceSegments) {
+    for (let sIdx = 0; sIdx < sentenceSegments.length; sIdx++) {
+      const seg = sentenceSegments[sIdx];
       const cleanSpeakable = seg.text.replace(/^#{1,3}\s+/, '').trim();
       if (!cleanSpeakable) continue;
       const duration1x = estimateChunkDuration1x(cleanSpeakable);
       const chunk: TextChunk = {
         index: chunkIndex++,
         paragraphIndex: pIndex,
+        isHeading: headingInfo.isHeading,
+        isParagraphEnd: sIdx === sentenceSegments.length - 1,
         text: cleanSpeakable,
         startChar: seg.startChar,
         endChar: seg.endChar,

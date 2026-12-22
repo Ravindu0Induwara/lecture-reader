@@ -62,6 +62,8 @@ export type AppView = 'dashboard' | 'library' | 'editor' | 'reader';
 export interface TextChunk {
   index: number;
   paragraphIndex: number;
+  isHeading?: boolean;
+  isParagraphEnd?: boolean;
   text: string;
   startChar: number;
   endChar: number;

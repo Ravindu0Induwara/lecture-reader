@@ -67,6 +67,7 @@ export function useTTSEngine({
   const abortControllerRef = useRef<AbortController | null>(null);
   const audioCacheRef = useRef<Map<string, string>>(new Map());
   const inFlightCacheRef = useRef<Map<string, Promise<string>>>(new Map());
+  const pauseTimerRef = useRef<number | null>(null);
 
   statusRef.current = status;
   speedRef.current = speed;
@@ -142,6 +143,11 @@ export function useTTSEngine({
   const cancelSpeech = useCallback(() => {
     sessionTokenRef.current += 1;
     setIsBuffering(false);
+
+    if (pauseTimerRef.current !== null) {
+      window.clearTimeout(pauseTimerRef.current);
+      pauseTimerRef.current = null;
+    }
 
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -317,8 +323,15 @@ export function useTTSEngine({
             if (sessionTokenRef.current !== token) return;
             const nextIdx = chunkIdx + 1;
             if (nextIdx < chunksRef.current.length) {
-              speakChunk(nextIdx, true);
               persistCurrentProgress(false);
+              const basePauseMs = chunk.isHeading ? 420 : chunk.isParagraphEnd ? 300 : 100;
+              const pauseMs = Math.round(basePauseMs / Math.max(0.75, speedRef.current));
+              pauseTimerRef.current = window.setTimeout(() => {
+                pauseTimerRef.current = null;
+                if (sessionTokenRef.current === token) {
+                  speakChunk(nextIdx, true);
+                }
+              }, pauseMs);
             } else {
               setStatus('idle');
               statusRef.current = 'idle';
@@ -352,7 +365,9 @@ export function useTTSEngine({
 
       // Browser Web Speech API path
       const utterance = new SpeechSynthesisUtterance(speakableText);
-      utterance.rate = speedRef.current;
+      utterance.rate = chunk.isHeading
+        ? Math.max(0.5, Number((speedRef.current * 0.94).toFixed(2)))
+        : speedRef.current;
 
       const availableVoices = window.speechSynthesis.getVoices();
       const matchedVoice = availableVoices.find((v) => v.voiceURI === voiceURIRef.current);
@@ -372,8 +387,15 @@ export function useTTSEngine({
         if (sessionTokenRef.current !== token) return;
         const nextIdx = chunkIdx + 1;
         if (nextIdx < chunksRef.current.length) {
-          speakChunk(nextIdx, true);
           persistCurrentProgress(false);
+          const basePauseMs = chunk.isHeading ? 420 : chunk.isParagraphEnd ? 300 : 100;
+          const pauseMs = Math.round(basePauseMs / Math.max(0.75, speedRef.current));
+          pauseTimerRef.current = window.setTimeout(() => {
+            pauseTimerRef.current = null;
+            if (sessionTokenRef.current === token) {
+              speakChunk(nextIdx, true);
+            }
+          }, pauseMs);
         } else {
           setStatus('idle');
           statusRef.current = 'idle';
