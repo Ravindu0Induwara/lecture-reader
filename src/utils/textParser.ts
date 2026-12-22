@@ -145,10 +145,22 @@ function expandAcronymsForSpeech(text: string): string {
     return token;
   });
 
-  // 3. Replace pluralized overrides (e.g., APIs -> A P Is, QOSs -> Q O Ss)
+  // 3. Replace pluralized overrides & common plural uppercase acronyms (e.g., APIs -> A P I's, IPs -> I P's, VMs -> V M's)
+  const PLURAL_WORD_SKIP = new Set([
+    'AS', 'IS', 'US', 'HIS', 'WAS', 'HAS', 'YES', 'THIS', 'THUS', 'PLUS', 'LESS', 'LOSS',
+    'PASS', 'MASS', 'CLASS', 'GLASS', 'CROSS', 'PRESS', 'DRESS', 'STRESS', 'ACCESS',
+    'PROCESS', 'SUCCESS', 'ADDRESS', 'EXPRESS', 'PROGRESS', 'STATUS', 'SYSTEMS', 'NOTES',
+    'MARKS', 'STEPS', 'FILES', 'CODES', 'USERS', 'HOSTS', 'PORTS', 'LINKS', 'NODES', 'KEYS',
+    'BITS', 'BYTES', 'PARTS', 'UNITS', 'WEEKS', 'TESTS', 'EXAMS', 'PAGES', 'CASES', 'RAM',
+    'ROM', 'PIN', 'SIM', 'BIOS', 'JSON', 'YAML', 'GIF', 'RAID', 'PING',
+  ]);
+
   out = out.replace(/(?<![A-Za-z0-9])([A-Za-z]{2,6})s(?![A-Za-z0-9])/g, (full, base: string) => {
     if (Object.prototype.hasOwnProperty.call(PRONUNCIATION_OVERRIDES, base)) {
-      return `${PRONUNCIATION_OVERRIDES[base]}s`;
+      return `${PRONUNCIATION_OVERRIDES[base]}'s`;
+    }
+    if (/^[A-Z]{2,5}$/.test(base) && !PLURAL_WORD_SKIP.has(base)) {
+      return `${base.split('').join(' ')}'s`;
     }
     return full;
   });
