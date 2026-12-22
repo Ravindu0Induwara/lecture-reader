@@ -169,7 +169,7 @@ export const LectureEditorView: React.FC<LectureEditorViewProps> = ({
         </div>
       </div>
 
-      <div className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+      <div className="liquid-glass space-y-5 rounded-3xl p-5 sm:p-6">
         {formError && (
           <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/60 dark:text-rose-300">
             {formError}

@@ -100,7 +100,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
   const progressPercent = totalSeconds > 0 ? Math.min(100, (displayElapsed / totalSeconds) * 100) : 0;
 
   return (
-    <div className="fixed bottom-16 left-0 right-0 z-40 border-t border-slate-200/90 bg-white/95 shadow-[0_-8px_30px_rgba(15,23,42,0.08)] backdrop-blur-md transition-colors dark:border-slate-800 dark:bg-slate-900/95 dark:shadow-[0_-8px_30px_rgba(0,0,0,0.4)] md:bottom-0 md:left-64">
+    <div className="liquid-glass-strong fixed bottom-18 left-3 right-3 z-40 overflow-hidden rounded-3xl transition-all md:bottom-4 md:left-72 md:right-6">
       {isBuffering && ttsEngine === 'kokoro-browser' && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-200 bg-indigo-50 px-4 py-1.5 text-xs text-indigo-800 dark:border-indigo-900/50 dark:bg-indigo-950/70 dark:text-indigo-200">
           <div className="flex items-center gap-2">
@@ -143,9 +143,9 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
       )}
 
       {/* Draggable progress bar at top edge of player */}
-      <div className="group relative flex h-2 w-full cursor-pointer items-center bg-slate-200/80 dark:bg-slate-800">
+      <div className="group relative flex h-1.5 w-full cursor-pointer items-center bg-slate-200/60 dark:bg-white/10">
         <div
-          className="pointer-events-none h-full bg-indigo-600 transition-all duration-100 dark:bg-indigo-500"
+          className="pointer-events-none h-full bg-gradient-to-r from-indigo-500 via-blue-500 to-sky-400 transition-all duration-100"
           style={{ width: `${progressPercent}%` }}
         />
         <input
@@ -249,7 +249,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
                 onClick={onPause}
                 title="Generating realistic voice..."
                 aria-label="Generating audio"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-600 text-white shadow-sm dark:bg-indigo-500"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-blue-600 text-white shadow-md shadow-indigo-500/30"
               >
                 <Loader2 className="h-5 w-5 animate-spin" />
               </button>
@@ -259,7 +259,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
                 onClick={onPause}
                 title="Pause"
                 aria-label="Pause"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-600 text-white shadow-sm transition hover:bg-indigo-700 active:scale-95 dark:bg-indigo-500 dark:hover:bg-indigo-600"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-blue-600 text-white shadow-md shadow-indigo-500/30 transition hover:brightness-110 active:scale-95"
               >
                 <Pause className="h-5 w-5 fill-current" />
               </button>
@@ -269,7 +269,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
                 onClick={onPlay}
                 title="Play"
                 aria-label="Play"
-                className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-600 text-white shadow-sm transition hover:bg-indigo-700 active:scale-95 dark:bg-indigo-500 dark:hover:bg-indigo-600"
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-indigo-600 to-blue-600 text-white shadow-md shadow-indigo-500/30 transition hover:brightness-110 active:scale-95"
               >
                 <Play className="h-5 w-5 translate-x-0.5 fill-current" />
               </button>
@@ -305,7 +305,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
         {/* Right: Speed & Voice Controls */}
         <div className="flex flex-wrap items-center justify-end gap-2 lg:w-1/3">
           <div
-            className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 dark:border-slate-700 dark:bg-slate-800"
+            className="flex items-center gap-2 rounded-full border border-white/60 bg-white/55 px-3 py-1.5 backdrop-blur-md dark:border-white/10 dark:bg-white/10"
             title="Drag to adjust playback speed (click number to reset to 1x)"
           >
             <button

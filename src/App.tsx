@@ -560,38 +560,40 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
-      {/* Desktop Sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200/80 bg-white px-4 py-6 dark:border-slate-800 dark:bg-slate-900 md:flex">
+    <div className="min-h-screen text-slate-900 transition-colors dark:text-slate-100">
+      {/* Desktop Floating Liquid Glass Sidebar */}
+      <aside className="liquid-glass fixed bottom-4 left-4 top-4 z-30 hidden w-64 flex-col rounded-3xl px-4 py-5 md:flex">
         <div className="flex items-center gap-3 px-2">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-sky-500 text-white shadow-md shadow-indigo-500/25">
             <Headphones className="h-5 w-5" />
           </div>
           <div>
             <span className="block text-base font-bold tracking-tight text-slate-900 dark:text-white">
               Lecture Reader
             </span>
-            <span className="block text-[11px] text-slate-400">Study Audio Player</span>
+            <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              Study Audio Player
+            </span>
           </div>
         </div>
 
         <button
           type="button"
           onClick={() => handleOpenAddEditor(null)}
-          className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600"
+          className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/25 transition hover:brightness-110 active:scale-[0.98]"
         >
           <Plus className="h-4 w-4" />
           Add Lecture Notes
         </button>
 
-        <nav className="mt-6 flex-1 space-y-1">
+        <nav className="mt-5 flex-1 space-y-1">
           <button
             type="button"
             onClick={() => setCurrentView('dashboard')}
-            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+            className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-medium transition ${
               currentView === 'dashboard'
-                ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
-                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
+                ? 'bg-white/85 text-indigo-700 shadow-sm ring-1 ring-white/80 dark:bg-white/12 dark:text-white dark:ring-white/15'
+                : 'text-slate-600 hover:bg-white/45 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white'
             }`}
           >
             <LayoutDashboard className="h-4 w-4" />
@@ -601,10 +603,10 @@ export function App() {
           <button
             type="button"
             onClick={() => setCurrentView('library')}
-            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+            className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-medium transition ${
               currentView === 'library'
-                ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
-                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
+                ? 'bg-white/85 text-indigo-700 shadow-sm ring-1 ring-white/80 dark:bg-white/12 dark:text-white dark:ring-white/15'
+                : 'text-slate-600 hover:bg-white/45 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white'
             }`}
           >
             <FolderOpen className="h-4 w-4" />
@@ -615,10 +617,10 @@ export function App() {
             <button
               type="button"
               onClick={() => setCurrentView('reader')}
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+              className={`flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-medium transition ${
                 currentView === 'reader'
-                  ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300'
-                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
+                  ? 'bg-white/85 text-indigo-700 shadow-sm ring-1 ring-white/80 dark:bg-white/12 dark:text-white dark:ring-white/15'
+                  : 'text-slate-600 hover:bg-white/45 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/8 dark:hover:text-white'
               }`}
             >
               <BookOpen className="h-4 w-4" />
@@ -627,20 +629,20 @@ export function App() {
           )}
         </nav>
 
-        <div className="space-y-1 border-t border-slate-100 pt-4 dark:border-slate-800">
-          <div className="flex items-center gap-1.5 pb-1">
+        <div className="space-y-1.5 border-t border-slate-200/60 pt-3.5 dark:border-white/10">
+          <div className="flex items-center gap-1.5 pb-0.5">
             <button
               type="button"
               onClick={handleExportBackup}
               title="Export all subjects and lectures to a backup file"
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/60 bg-white/45 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-white/75 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/12"
             >
               <Download className="h-3.5 w-3.5" />
               Backup
             </button>
             <label
               title="Restore subjects and lectures from a backup file"
-              className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/60 bg-white/45 px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-white/75 dark:border-white/10 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/12"
             >
               <Upload className="h-3.5 w-3.5" />
               Restore
@@ -655,7 +657,7 @@ export function App() {
           <button
             type="button"
             onClick={() => setIsVoiceModalOpen(true)}
-            className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-indigo-600 transition hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/60"
+            className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-indigo-600 transition hover:bg-white/50 dark:text-indigo-300 dark:hover:bg-white/10"
           >
             <span className="truncate">{activeVoiceLabel}</span>
             <SlidersHorizontal className="h-4 w-4 shrink-0" />
@@ -665,7 +667,7 @@ export function App() {
             onClick={() =>
               updatePreferences({ theme: preferences.theme === 'dark' ? 'light' : 'dark' })
             }
-            className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-white/50 dark:text-slate-200 dark:hover:bg-white/10"
           >
             <span>{preferences.theme === 'dark' ? 'Dark Mode' : 'Light Mode'}</span>
             {preferences.theme === 'dark' ? (
@@ -675,13 +677,13 @@ export function App() {
             )}
           </button>
 
-          <div className="mt-2 border-t border-slate-100 px-3 pt-2.5 text-[11px] text-slate-400 dark:border-slate-800/80 dark:text-slate-500">
+          <div className="mt-1 border-t border-slate-200/60 px-3 pt-2.5 text-[11px] text-slate-500 dark:border-white/10 dark:text-slate-400">
             Developed by{' '}
             <a
               href="https://github.com/Ravindu0Induwara"
               target="_blank"
               rel="noopener noreferrer"
-              className="font-semibold text-slate-600 transition hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400"
+              className="font-semibold text-slate-700 transition hover:text-indigo-600 dark:text-slate-200 dark:hover:text-indigo-400"
             >
               Ravindu Induwara
             </a>
@@ -689,8 +691,8 @@ export function App() {
         </div>
       </aside>
 
-      {/* Mobile Top Header */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200/80 bg-white/95 px-4 py-3 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 md:hidden">
+      {/* Mobile Floating Liquid Glass Top Header */}
+      <header className="liquid-glass sticky top-2 z-30 mx-3 mt-2 flex items-center justify-between rounded-2xl px-4 py-2.5 md:hidden">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white">
             <Headphones className="h-4 w-4" />
@@ -736,8 +738,8 @@ export function App() {
 
       {/* Main Content Area */}
       <main
-        className={`px-4 py-6 sm:px-6 lg:px-8 md:ml-64 ${
-          hasActivePlayer ? 'pb-48 md:pb-28' : 'pb-24 md:pb-12'
+        className={`px-4 py-6 sm:px-6 lg:px-8 md:ml-72 ${
+          hasActivePlayer ? 'pb-52 md:pb-32' : 'pb-24 md:pb-12'
         }`}
       >
         {currentView === 'dashboard' && (
@@ -888,44 +890,44 @@ export function App() {
         onSelectBrowserVoice={handleVoiceChange}
       />
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="fixed bottom-0 left-0 right-0 z-40 flex h-16 items-center justify-around border-t border-slate-200/80 bg-white/95 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 md:hidden">
+      {/* Mobile Floating Liquid Glass Bottom Navigation */}
+      <nav className="liquid-glass-strong fixed bottom-2 left-3 right-3 z-40 flex h-14 items-center justify-around rounded-2xl px-2 md:hidden">
         <button
           type="button"
           onClick={() => setCurrentView('dashboard')}
-          className={`flex flex-col items-center gap-1 px-3 py-1 text-[11px] font-medium ${
+          className={`flex flex-col items-center gap-0.5 rounded-xl px-3 py-1 text-[11px] font-medium transition ${
             currentView === 'dashboard'
-              ? 'text-indigo-600 dark:text-indigo-400'
+              ? 'bg-white/75 text-indigo-600 shadow-xs dark:bg-white/12 dark:text-white'
               : 'text-slate-500 dark:text-slate-400'
           }`}
         >
-          <LayoutDashboard className="h-5 w-5" />
+          <LayoutDashboard className="h-4 w-4" />
           Dashboard
         </button>
 
         <button
           type="button"
           onClick={() => setCurrentView('library')}
-          className={`flex flex-col items-center gap-1 px-3 py-1 text-[11px] font-medium ${
+          className={`flex flex-col items-center gap-0.5 rounded-xl px-3 py-1 text-[11px] font-medium transition ${
             currentView === 'library'
-              ? 'text-indigo-600 dark:text-indigo-400'
+              ? 'bg-white/75 text-indigo-600 shadow-xs dark:bg-white/12 dark:text-white'
               : 'text-slate-500 dark:text-slate-400'
           }`}
         >
-          <FolderOpen className="h-5 w-5" />
+          <FolderOpen className="h-4 w-4" />
           Subjects
         </button>
 
         <button
           type="button"
           onClick={() => handleOpenAddEditor(null)}
-          className={`flex flex-col items-center gap-1 px-3 py-1 text-[11px] font-medium ${
+          className={`flex flex-col items-center gap-0.5 rounded-xl px-3 py-1 text-[11px] font-medium transition ${
             currentView === 'editor'
-              ? 'text-indigo-600 dark:text-indigo-400'
+              ? 'bg-white/75 text-indigo-600 shadow-xs dark:bg-white/12 dark:text-white'
               : 'text-slate-500 dark:text-slate-400'
           }`}
         >
-          <Plus className="h-5 w-5" />
+          <Plus className="h-4 w-4" />
           Add Notes
         </button>
 
@@ -933,13 +935,13 @@ export function App() {
           <button
             type="button"
             onClick={() => setCurrentView('reader')}
-            className={`flex flex-col items-center gap-1 px-3 py-1 text-[11px] font-medium ${
+            className={`flex flex-col items-center gap-0.5 rounded-xl px-3 py-1 text-[11px] font-medium transition ${
               currentView === 'reader'
-                ? 'text-indigo-600 dark:text-indigo-400'
+                ? 'bg-white/75 text-indigo-600 shadow-xs dark:bg-white/12 dark:text-white'
                 : 'text-slate-500 dark:text-slate-400'
             }`}
           >
-            <BookOpen className="h-5 w-5" />
+            <BookOpen className="h-4 w-4" />
             Reader
           </button>
         )}
