@@ -243,7 +243,7 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       {/* Top Reader Toolbar */}
-      <div className="liquid-glass-strong sticky top-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-3xl px-4 py-3">
+      <div className="liquid-glass-strong sticky top-16 z-20 flex flex-wrap items-center justify-between gap-3 rounded-3xl px-4 py-3 md:top-3">
         <div className="flex items-center gap-2.5">
           <button
             type="button"
@@ -399,7 +399,7 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
 
       {/* Sticky In-Lecture Search Bar */}
       {isSearchOpen && (
-        <div className="liquid-glass-strong sticky top-20 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5">
+        <div className="liquid-glass-strong sticky top-32 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5 md:top-20">
           <div className="relative flex min-w-[200px] flex-1 items-center">
             <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
             <input
