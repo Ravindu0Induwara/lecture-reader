@@ -7,7 +7,12 @@ import {
   sanitizeForSpeech,
 } from '../utils/textParser';
 import { buildAudioCacheKey, sortBrowserVoices, synthesizeNeuralAudio } from './neuralTTS';
-import { findSinhalaBrowserVoice, translateToSinhala } from '../utils/sinhalaTranslator';
+import {
+  buildGoogleSinhalaTTSUrl,
+  buildSinhalaSpeechChunks,
+  findSinhalaBrowserVoice,
+  translateToSinhala,
+} from '../utils/sinhalaTranslator';
 
 export type PlayerStatus = 'idle' | 'playing' | 'paused';
 export type PlayerMode = 'lecture' | 'selection';
@@ -136,7 +141,8 @@ export function useTTSEngine({
   // Parse active text into chunks
   const parsedData = useMemo(() => {
     if (mode === 'selection' && isSinhalaMode && sinhalaText) {
-      return parseLectureText(sinhalaText);
+      const built = buildSinhalaSpeechChunks(sinhalaText);
+      return { paragraphs: [], chunks: built.chunks, totalDuration1x: built.totalDuration1x };
     }
     if (mode === 'selection' && selectionText) {
       return parseLectureText(selectionText);
@@ -260,12 +266,14 @@ export function useTTSEngine({
   const speakChunk = useCallback(
     async (chunkIdx: number, isNaturalAdvance = false) => {
       const currentPrefs = prefsRef.current;
-      // Kokoro-82M is English-only, so Sinhala uses OpenAI/ElevenLabs if configured or Browser si-LK voice
+      // Kokoro-82M is English-only, so Sinhala uses OpenAI/ElevenLabs if configured,
+      // or Google Sinhala TTS audio (works in all browsers without needing OS voice packs)
       const useNeural = isSinhalaModeRef.current
         ? currentPrefs.ttsEngine === 'openai' || currentPrefs.ttsEngine === 'elevenlabs'
         : currentPrefs.ttsEngine !== 'browser';
+      const useSinhalaAudio = isSinhalaModeRef.current && !useNeural;
 
-      if (!useNeural && !isBrowserSpeechSupported) {
+      if (!useNeural && !useSinhalaAudio && !isBrowserSpeechSupported) {
         setError('Text-to-Speech is not supported in this browser.');
         setStatus('idle');
         return;
@@ -380,6 +388,96 @@ export function useTTSEngine({
           statusRef.current = 'paused';
         }
         return;
+      }
+
+      if (useSinhalaAudio) {
+        setIsBuffering(true);
+        try {
+          const ttsUrl = buildGoogleSinhalaTTSUrl(speakableText);
+          const audio = new Audio();
+          (audio as HTMLAudioElement & { referrerPolicy?: string }).referrerPolicy = 'no-referrer';
+          audio.src = ttsUrl;
+          audio.playbackRate = speedRef.current;
+          audio.preservesPitch = true;
+          audioElRef.current = audio;
+
+          // Preload next Sinhala chunk for smooth transition
+          const nextSinhalaChunk = chunksRef.current[chunkIdx + 1];
+          if (nextSinhalaChunk) {
+            const preload = new Audio();
+            (preload as HTMLAudioElement & { referrerPolicy?: string }).referrerPolicy = 'no-referrer';
+            preload.preload = 'auto';
+            preload.src = buildGoogleSinhalaTTSUrl(nextSinhalaChunk.text);
+          }
+
+          audio.oncanplay = () => {
+            if (sessionTokenRef.current === token) {
+              setIsBuffering(false);
+            }
+          };
+
+          audio.ontimeupdate = () => {
+            if (sessionTokenRef.current !== token) return;
+            if (audio.duration && Number.isFinite(audio.duration) && audio.duration > 0) {
+              const frac = Math.min(1, audio.currentTime / audio.duration);
+              const nextElapsed = chunk.startTime1x + chunk.duration1x * frac;
+              setElapsed1x(nextElapsed);
+              elapsed1xRef.current = nextElapsed;
+              persistCurrentProgress(false);
+            }
+          };
+
+          audio.onended = () => {
+            if (sessionTokenRef.current !== token) return;
+            const nextIdx = chunkIdx + 1;
+            if (nextIdx < chunksRef.current.length) {
+              speakChunk(nextIdx, true);
+            } else {
+              setStatus('idle');
+              statusRef.current = 'idle';
+              setCurrentChunkIndex(0);
+              setElapsed1x(0);
+              setActiveCharOffset(0);
+            }
+          };
+
+          audio.onerror = () => {
+            if (sessionTokenRef.current !== token) return;
+            setIsBuffering(false);
+            // Fallback to browser SpeechSynthesis if available
+            const avail = isBrowserSpeechSupported ? window.speechSynthesis.getVoices() : [];
+            const siVoice = findSinhalaBrowserVoice(avail);
+            if (isBrowserSpeechSupported && siVoice) {
+              const u = new SpeechSynthesisUtterance(speakableText);
+              u.voice = siVoice;
+              u.lang = siVoice.lang;
+              u.rate = speedRef.current;
+              u.onend = () => {
+                if (sessionTokenRef.current !== token) return;
+                const nextIdx = chunkIdx + 1;
+                if (nextIdx < chunksRef.current.length) {
+                  speakChunk(nextIdx, true);
+                } else {
+                  setStatus('idle');
+                  statusRef.current = 'idle';
+                }
+              };
+              window.speechSynthesis.speak(u);
+              return;
+            }
+            setError('Unable to play Sinhala audio. Please check your internet connection.');
+            setStatus('paused');
+            statusRef.current = 'paused';
+          };
+
+          await audio.play();
+          setIsBuffering(false);
+          return;
+        } catch {
+          if (sessionTokenRef.current !== token) return;
+          setIsBuffering(false);
+          // Fall through to browser speechSynthesis fallback
+        }
       }
 
       // Browser Web Speech API path
@@ -733,15 +831,15 @@ export function useTTSEngine({
         setIsTranslatingSinhala(false);
         setSinhalaText(translated);
 
-        const parsed = parseLectureText(translated);
-        chunksRef.current = parsed.chunks;
+        const built = buildSinhalaSpeechChunks(translated);
+        chunksRef.current = built.chunks;
         setCurrentChunkIndex(0);
         currentChunkIndexRef.current = 0;
         setElapsed1x(0);
         elapsed1xRef.current = 0;
         setActiveCharOffset(0);
 
-        if (parsed.chunks.length > 0) {
+        if (built.chunks.length > 0) {
           speakChunk(0);
         }
       } catch (err) {

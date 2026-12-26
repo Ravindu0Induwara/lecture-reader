@@ -580,15 +580,6 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
           {isSinhalaMode && sinhalaText && (
             <div className="rounded-xl border border-emerald-200/80 bg-white/85 p-3.5 text-sm leading-relaxed text-slate-800 dark:border-emerald-800/50 dark:bg-slate-900/75 dark:text-slate-100">
               <p>{sinhalaText}</p>
-              {!hasSinhalaVoice &&
-                preferences.ttsEngine !== 'openai' &&
-                preferences.ttsEngine !== 'elevenlabs' && (
-                  <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-300">
-                    No Sinhala voice detected in this browser. For free natural Sinhala audio
-                    (Thilini / Sameera), open this app in <strong>Microsoft Edge</strong> or install
-                    the Sinhala speech pack in Windows Settings.
-                  </p>
-                )}
             </div>
           )}
         </div>
