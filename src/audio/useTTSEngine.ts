@@ -266,12 +266,24 @@ export function useTTSEngine({
   const speakChunk = useCallback(
     async (chunkIdx: number, isNaturalAdvance = false) => {
       const currentPrefs = prefsRef.current;
-      // Kokoro-82M is English-only, so Sinhala uses OpenAI/ElevenLabs if configured,
-      // or Google Sinhala TTS audio (works in all browsers without needing OS voice packs)
+      // Priority for Sinhala:
+      // 1. OpenAI / ElevenLabs (if configured)
+      // 2. Natural/Neural Browser si-LK voice (e.g., Microsoft Thilini / Sameera in Edge)
+      // 3. Google Sinhala TTS audio (works in Chrome/Firefox without OS voice packs)
+      const availVoices = isBrowserSpeechSupported ? window.speechSynthesis.getVoices() : [];
+      const browserSinhalaVoice = isSinhalaModeRef.current
+        ? findSinhalaBrowserVoice(availVoices)
+        : null;
+      const hasNaturalBrowserSinhala = Boolean(
+        browserSinhalaVoice &&
+          /natural|neural|online|thilini|sameera/i.test(browserSinhalaVoice.name)
+      );
+
       const useNeural = isSinhalaModeRef.current
         ? currentPrefs.ttsEngine === 'openai' || currentPrefs.ttsEngine === 'elevenlabs'
         : currentPrefs.ttsEngine !== 'browser';
-      const useSinhalaAudio = isSinhalaModeRef.current && !useNeural;
+      const useSinhalaAudio =
+        isSinhalaModeRef.current && !useNeural && !hasNaturalBrowserSinhala;
 
       if (!useNeural && !useSinhalaAudio && !isBrowserSpeechSupported) {
         setError('Text-to-Speech is not supported in this browser.');

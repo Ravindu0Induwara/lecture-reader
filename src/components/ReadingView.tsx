@@ -578,6 +578,12 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
           {isSinhalaMode && sinhalaText && (
             <div className="rounded-xl border border-emerald-200/80 bg-white/85 p-3.5 text-sm leading-relaxed text-slate-800 dark:border-emerald-800/50 dark:bg-slate-900/75 dark:text-slate-100">
               <p>{sinhalaText}</p>
+              {preferences.ttsEngine !== 'openai' && preferences.ttsEngine !== 'elevenlabs' && (
+                <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                  Tip: For human-like <strong>Thilini / Sameera Neural Sinhala</strong> voices, open
+                  this page in <strong>Microsoft Edge</strong> (free).
+                </p>
+              )}
             </div>
           )}
         </div>
