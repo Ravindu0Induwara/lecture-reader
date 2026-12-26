@@ -814,6 +814,10 @@ export function App() {
             isCurrentLectureLoaded={tts.activeLecture?.id === readingLecture.id}
             activeChunk={tts.activeChunk}
             selectionText={tts.selectionText}
+            isSinhalaMode={tts.isSinhalaMode}
+            isTranslatingSinhala={tts.isTranslatingSinhala}
+            sinhalaText={tts.sinhalaText}
+            hasSinhalaVoice={tts.hasSinhalaVoice}
             onBack={() => setCurrentView('library')}
             onEdit={handleOpenEditEditor}
             onUpdatePreferences={updatePreferences}
@@ -822,6 +826,7 @@ export function App() {
             onStop={tts.stop}
             onPlayFromParagraph={(charOffset) => tts.playFromChar(readingLecture, charOffset)}
             onPlaySelection={(text) => tts.playSelection(text)}
+            onPlayInSinhala={(text) => tts.playInSinhala(text)}
             onReturnToFullLecture={() => tts.returnToFullLecture(true)}
           />
         )}
@@ -844,6 +849,7 @@ export function App() {
         status={tts.status}
         isBuffering={tts.isBuffering}
         mode={tts.mode}
+        isSinhalaMode={tts.isSinhalaMode}
         activeLecture={tts.activeLecture}
         subject={activePlayerSubject}
         ttsEngine={preferences.ttsEngine}

@@ -7,6 +7,7 @@ import {
   sanitizeForSpeech,
 } from '../utils/textParser';
 import { buildAudioCacheKey, sortBrowserVoices, synthesizeNeuralAudio } from './neuralTTS';
+import { findSinhalaBrowserVoice, translateToSinhala } from '../utils/sinhalaTranslator';
 
 export type PlayerStatus = 'idle' | 'playing' | 'paused';
 export type PlayerMode = 'lecture' | 'selection';
@@ -35,6 +36,9 @@ export function useTTSEngine({
   const [status, setStatus] = useState<PlayerStatus>('idle');
   const [isBuffering, setIsBuffering] = useState<boolean>(false);
   const [mode, setMode] = useState<PlayerMode>('lecture');
+  const [isSinhalaMode, setIsSinhalaMode] = useState<boolean>(false);
+  const [isTranslatingSinhala, setIsTranslatingSinhala] = useState<boolean>(false);
+  const [sinhalaText, setSinhalaText] = useState<string | null>(null);
   const [activeLecture, setActiveLecture] = useState<Lecture | null>(null);
   const [selectionText, setSelectionText] = useState<string | null>(null);
 
@@ -54,6 +58,7 @@ export function useTTSEngine({
   const voiceURIRef = useRef<string | null>(preferences.voiceURI);
   const prefsRef = useRef<UserPreferences>(preferences);
   const modeRef = useRef<PlayerMode>('lecture');
+  const isSinhalaModeRef = useRef<boolean>(false);
   const activeLectureRef = useRef<Lecture | null>(null);
   const chunksRef = useRef<TextChunk[]>([]);
   const currentChunkIndexRef = useRef<number>(0);
@@ -74,6 +79,7 @@ export function useTTSEngine({
   voiceURIRef.current = selectedVoiceURI;
   prefsRef.current = preferences;
   modeRef.current = mode;
+  isSinhalaModeRef.current = isSinhalaMode;
   activeLectureRef.current = activeLecture;
   currentChunkIndexRef.current = currentChunkIndex;
   elapsed1xRef.current = elapsed1x;
@@ -129,6 +135,9 @@ export function useTTSEngine({
 
   // Parse active text into chunks
   const parsedData = useMemo(() => {
+    if (mode === 'selection' && isSinhalaMode && sinhalaText) {
+      return parseLectureText(sinhalaText);
+    }
     if (mode === 'selection' && selectionText) {
       return parseLectureText(selectionText);
     }
@@ -136,13 +145,14 @@ export function useTTSEngine({
       return parseLectureText(activeLecture.content);
     }
     return { paragraphs: [], chunks: [], totalDuration1x: 0 };
-  }, [mode, selectionText, activeLecture]);
+  }, [mode, isSinhalaMode, sinhalaText, selectionText, activeLecture]);
 
   chunksRef.current = parsedData.chunks;
 
   const cancelSpeech = useCallback(() => {
     sessionTokenRef.current += 1;
     setIsBuffering(false);
+    setIsTranslatingSinhala(false);
 
     if (pauseTimerRef.current !== null) {
       window.clearTimeout(pauseTimerRef.current);
@@ -250,7 +260,10 @@ export function useTTSEngine({
   const speakChunk = useCallback(
     async (chunkIdx: number, isNaturalAdvance = false) => {
       const currentPrefs = prefsRef.current;
-      const useNeural = currentPrefs.ttsEngine !== 'browser';
+      // Kokoro-82M is English-only, so Sinhala uses OpenAI/ElevenLabs if configured or Browser si-LK voice
+      const useNeural = isSinhalaModeRef.current
+        ? currentPrefs.ttsEngine === 'openai' || currentPrefs.ttsEngine === 'elevenlabs'
+        : currentPrefs.ttsEngine !== 'browser';
 
       if (!useNeural && !isBrowserSpeechSupported) {
         setError('Text-to-Speech is not supported in this browser.');
@@ -285,7 +298,9 @@ export function useTTSEngine({
       setStatus('playing');
       statusRef.current = 'playing';
 
-      const speakableText = sanitizeForSpeech(chunk.text) || chunk.text;
+      const speakableText = isSinhalaModeRef.current
+        ? chunk.text
+        : sanitizeForSpeech(chunk.text) || chunk.text;
 
       if (useNeural) {
         const controller = new AbortController();
@@ -374,10 +389,20 @@ export function useTTSEngine({
         : speedRef.current;
 
       const availableVoices = window.speechSynthesis.getVoices();
-      const matchedVoice = availableVoices.find((v) => v.voiceURI === voiceURIRef.current);
-      if (matchedVoice) {
-        utterance.voice = matchedVoice;
-        utterance.lang = matchedVoice.lang;
+      if (isSinhalaModeRef.current) {
+        const sinhalaVoice = findSinhalaBrowserVoice(availableVoices);
+        if (sinhalaVoice) {
+          utterance.voice = sinhalaVoice;
+          utterance.lang = sinhalaVoice.lang;
+        } else {
+          utterance.lang = 'si-LK';
+        }
+      } else {
+        const matchedVoice = availableVoices.find((v) => v.voiceURI === voiceURIRef.current);
+        if (matchedVoice) {
+          utterance.voice = matchedVoice;
+          utterance.lang = matchedVoice.lang;
+        }
       }
 
       utterance.onboundary = (event) => {
@@ -485,6 +510,9 @@ export function useTTSEngine({
       savedLectureSnapshotRef.current = null;
       setMode('lecture');
       modeRef.current = 'lecture';
+      setIsSinhalaMode(false);
+      isSinhalaModeRef.current = false;
+      setSinhalaText(null);
       setSelectionText(null);
       setActiveLecture(lecture);
       activeLectureRef.current = lecture;
@@ -615,6 +643,9 @@ export function useTTSEngine({
         savedLectureSnapshotRef.current = null;
         setMode('lecture');
         modeRef.current = 'lecture';
+        setIsSinhalaMode(false);
+        isSinhalaModeRef.current = false;
+        setSinhalaText(null);
         setSelectionText(null);
         setActiveLecture(lecture);
         activeLectureRef.current = lecture;
@@ -645,6 +676,9 @@ export function useTTSEngine({
       cancelSpeech();
       setMode('selection');
       modeRef.current = 'selection';
+      setIsSinhalaMode(false);
+      isSinhalaModeRef.current = false;
+      setSinhalaText(null);
       setSelectionText(trimmed);
 
       const parsed = parseLectureText(trimmed);
@@ -662,6 +696,68 @@ export function useTTSEngine({
     [cancelSpeech, persistCurrentProgress, speakChunk]
   );
 
+  const playInSinhala = useCallback(
+    async (englishText: string) => {
+      const trimmed = englishText.trim();
+      if (!trimmed) return;
+
+      if (modeRef.current === 'lecture' && activeLectureRef.current) {
+        savedLectureSnapshotRef.current = {
+          lecture: activeLectureRef.current,
+          chunkIndex: currentChunkIndexRef.current,
+          elapsed1x: elapsed1xRef.current,
+        };
+        persistCurrentProgress(true);
+      }
+
+      cancelSpeech();
+      const token = sessionTokenRef.current;
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      setError(null);
+      setMode('selection');
+      modeRef.current = 'selection';
+      setIsSinhalaMode(true);
+      isSinhalaModeRef.current = true;
+      setSelectionText(trimmed);
+      setSinhalaText(null);
+      setIsTranslatingSinhala(true);
+      setStatus('idle');
+      statusRef.current = 'idle';
+
+      try {
+        const translated = await translateToSinhala(trimmed, controller.signal);
+        if (sessionTokenRef.current !== token) return;
+
+        setIsTranslatingSinhala(false);
+        setSinhalaText(translated);
+
+        const parsed = parseLectureText(translated);
+        chunksRef.current = parsed.chunks;
+        setCurrentChunkIndex(0);
+        currentChunkIndexRef.current = 0;
+        setElapsed1x(0);
+        elapsed1xRef.current = 0;
+        setActiveCharOffset(0);
+
+        if (parsed.chunks.length > 0) {
+          speakChunk(0);
+        }
+      } catch (err) {
+        if (sessionTokenRef.current !== token) return;
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setIsTranslatingSinhala(false);
+        setError(
+          err instanceof Error
+            ? `Sinhala translation error: ${err.message}`
+            : 'Unable to translate text to Sinhala.'
+        );
+      }
+    },
+    [cancelSpeech, persistCurrentProgress, speakChunk]
+  );
+
   const returnToFullLecture = useCallback(
     (autoPlay = false) => {
       const snapshot = savedLectureSnapshotRef.current;
@@ -671,6 +767,9 @@ export function useTTSEngine({
       cancelSpeech();
       setMode('lecture');
       modeRef.current = 'lecture';
+      setIsSinhalaMode(false);
+      isSinhalaModeRef.current = false;
+      setSinhalaText(null);
       setSelectionText(null);
       setActiveLecture(targetLecture);
       activeLectureRef.current = targetLecture;
@@ -703,12 +802,17 @@ export function useTTSEngine({
   const elapsedSeconds = Math.min(totalSeconds, elapsed1x / speed);
   const remainingSeconds = Math.max(0, totalSeconds - elapsedSeconds);
   const activeChunk = parsedData.chunks[currentChunkIndex] ?? null;
+  const hasSinhalaVoice = useMemo(() => Boolean(findSinhalaBrowserVoice(voices)), [voices]);
 
   return {
     isSupported,
     isBuffering,
     status,
     mode,
+    isSinhalaMode,
+    isTranslatingSinhala,
+    sinhalaText,
+    hasSinhalaVoice,
     activeLecture,
     selectionText,
     speed,
@@ -733,6 +837,7 @@ export function useTTSEngine({
     setVoiceURI,
     playFromChar,
     playSelection,
+    playInSinhala,
     returnToFullLecture,
     syncActiveLecture: (updated: Lecture) => {
       if (activeLectureRef.current?.id === updated.id) {
