@@ -37,7 +37,6 @@ interface ReadingViewProps {
   isSinhalaMode: boolean;
   isTranslatingSinhala: boolean;
   sinhalaText: string | null;
-  hasSinhalaVoice: boolean;
   onBack: () => void;
   onEdit: (lecture: Lecture) => void;
   onUpdatePreferences: (partial: Partial<UserPreferences>) => void;
@@ -68,7 +67,6 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
   isSinhalaMode,
   isTranslatingSinhala,
   sinhalaText,
-  hasSinhalaVoice,
   onBack,
   onEdit,
   onUpdatePreferences,

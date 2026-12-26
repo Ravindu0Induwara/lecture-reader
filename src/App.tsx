@@ -817,7 +817,6 @@ export function App() {
             isSinhalaMode={tts.isSinhalaMode}
             isTranslatingSinhala={tts.isTranslatingSinhala}
             sinhalaText={tts.sinhalaText}
-            hasSinhalaVoice={tts.hasSinhalaVoice}
             onBack={() => setCurrentView('library')}
             onEdit={handleOpenEditEditor}
             onUpdatePreferences={updatePreferences}
