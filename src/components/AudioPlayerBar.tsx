@@ -25,6 +25,7 @@ interface AudioPlayerBarProps {
   status: PlayerStatus;
   isBuffering: boolean;
   mode: PlayerMode;
+  isSinhalaMode?: boolean;
   activeLecture: Lecture | null;
   subject?: Subject;
   ttsEngine: TTSEngineType;
@@ -55,6 +56,7 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
   status,
   isBuffering,
   mode,
+  isSinhalaMode = false,
   activeLecture,
   subject,
   ttsEngine,
@@ -192,9 +194,15 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 {mode === 'selection' ? (
-                  <span className="inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">
-                    Selection
-                  </span>
+                  isSinhalaMode ? (
+                    <span className="inline-flex items-center rounded-md bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200">
+                      සිංහල · Sinhala
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">
+                      Selection
+                    </span>
+                  )
                 ) : (
                   subject && (
                     <span className="truncate text-xs font-medium text-indigo-600 dark:text-indigo-400">
@@ -205,7 +213,9 @@ export const AudioPlayerBar: React.FC<AudioPlayerBarProps> = ({
               </div>
               <p className="truncate text-sm font-semibold text-slate-900 group-hover:text-indigo-600 dark:text-slate-100 dark:group-hover:text-indigo-400">
                 {mode === 'selection'
-                  ? 'Selected Text Excerpt'
+                  ? isSinhalaMode
+                    ? 'Sinhala Concept Explanation'
+                    : 'Selected Text Excerpt'
                   : activeLecture?.lectureNumber
                   ? `${activeLecture.lectureNumber} – ${activeLecture.title}`
                   : activeLecture?.title}

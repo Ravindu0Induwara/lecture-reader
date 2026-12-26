@@ -5,6 +5,8 @@ import {
   ChevronUp,
   Edit3,
   Highlighter,
+  Languages,
+  Loader2,
   Minus,
   Moon,
   Pause,
@@ -32,6 +34,10 @@ interface ReadingViewProps {
   isCurrentLectureLoaded: boolean;
   activeChunk: TextChunk | null;
   selectionText: string | null;
+  isSinhalaMode: boolean;
+  isTranslatingSinhala: boolean;
+  sinhalaText: string | null;
+  hasSinhalaVoice: boolean;
   onBack: () => void;
   onEdit: (lecture: Lecture) => void;
   onUpdatePreferences: (partial: Partial<UserPreferences>) => void;
@@ -40,6 +46,7 @@ interface ReadingViewProps {
   onStop: () => void;
   onPlayFromParagraph: (charOffset: number) => void;
   onPlaySelection: (text: string) => void;
+  onPlayInSinhala: (text: string) => void;
   onReturnToFullLecture: () => void;
 }
 
@@ -58,6 +65,10 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
   isCurrentLectureLoaded,
   activeChunk,
   selectionText,
+  isSinhalaMode,
+  isTranslatingSinhala,
+  sinhalaText,
+  hasSinhalaVoice,
   onBack,
   onEdit,
   onUpdatePreferences,
@@ -66,6 +77,7 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
   onStop,
   onPlayFromParagraph,
   onPlaySelection,
+  onPlayInSinhala,
   onReturnToFullLecture,
 }) => {
   const articleRef = useRef<HTMLDivElement | null>(null);
@@ -217,6 +229,14 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
     window.getSelection()?.removeAllRanges();
     setSelectionPopover(null);
     onPlaySelection(chosen);
+  };
+
+  const handleReadInSinhalaClick = () => {
+    if (!selectionPopover) return;
+    const chosen = selectionPopover.text;
+    window.getSelection()?.removeAllRanges();
+    setSelectionPopover(null);
+    onPlayInSinhala(chosen);
   };
 
   const activeParagraphIndex =
@@ -457,63 +477,124 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
         </div>
       )}
 
-      {/* Selection Playback Banner */}
-      {mode === 'selection' && selectionText && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 dark:border-amber-800/60 dark:bg-amber-950/50">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <Highlighter className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
-                Reading Selected Text
-              </p>
-              <p className="truncate text-xs text-amber-700 dark:text-amber-300/80">
-                "{selectionText.slice(0, 90)}
-                {selectionText.length > 90 ? '…' : ''}"
-              </p>
+      {/* Selection / Sinhala Playback Banner */}
+      {mode === 'selection' && (selectionText || isSinhalaMode) && (
+        <div
+          className={`space-y-3 rounded-2xl border px-4 py-3 ${
+            isSinhalaMode
+              ? 'border-emerald-200 bg-emerald-50/90 dark:border-emerald-800/60 dark:bg-emerald-950/50'
+              : 'border-amber-200 bg-amber-50/90 dark:border-amber-800/60 dark:bg-amber-950/50'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              {isSinhalaMode ? (
+                isTranslatingSinhala ? (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <Languages className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                )
+              ) : (
+                <Highlighter className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              )}
+              <div className="min-w-0">
+                <p
+                  className={`text-xs font-semibold ${
+                    isSinhalaMode
+                      ? 'text-emerald-900 dark:text-emerald-200'
+                      : 'text-amber-900 dark:text-amber-200'
+                  }`}
+                >
+                  {isSinhalaMode
+                    ? isTranslatingSinhala
+                      ? 'Translating to Sinhala (සිංහල)...'
+                      : 'Listening in Sinhala (සිංහල)'
+                    : 'Reading Selected Text'}
+                </p>
+                {selectionText && (
+                  <p
+                    className={`truncate text-xs ${
+                      isSinhalaMode
+                        ? 'text-emerald-700 dark:text-emerald-300/80'
+                        : 'text-amber-700 dark:text-amber-300/80'
+                    }`}
+                  >
+                    "{selectionText.slice(0, 90)}
+                    {selectionText.length > 90 ? '…' : ''}"
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {!isTranslatingSinhala && (
+                <>
+                  {status === 'playing' ? (
+                    <button
+                      type="button"
+                      onClick={onPause}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white ${
+                        isSinhalaMode
+                          ? 'bg-emerald-600 hover:bg-emerald-700'
+                          : 'bg-amber-600 hover:bg-amber-700'
+                      }`}
+                    >
+                      <Pause className="h-3.5 w-3.5 fill-current" />
+                      Pause
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onPlayLecture}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white ${
+                        isSinhalaMode
+                          ? 'bg-emerald-600 hover:bg-emerald-700'
+                          : 'bg-amber-600 hover:bg-amber-700'
+                      }`}
+                    >
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                      Play
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onStop}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  >
+                    <Square className="h-3 w-3 fill-current" />
+                    Stop
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={onReturnToFullLecture}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                Return to Full Lecture
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {status === 'playing' ? (
-              <button
-                type="button"
-                onClick={onPause}
-                className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
-              >
-                <Pause className="h-3.5 w-3.5 fill-current" />
-                Pause
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onPlayLecture}
-                className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
-              >
-                <Play className="h-3.5 w-3.5 fill-current" />
-                Play
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onStop}
-              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-200"
-            >
-              <Square className="h-3 w-3 fill-current" />
-              Stop
-            </button>
-            <button
-              type="button"
-              onClick={onReturnToFullLecture}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-            >
-              <Undo2 className="h-3.5 w-3.5" />
-              Return to Full Lecture
-            </button>
-          </div>
+          {isSinhalaMode && sinhalaText && (
+            <div className="rounded-xl border border-emerald-200/80 bg-white/85 p-3.5 text-sm leading-relaxed text-slate-800 dark:border-emerald-800/50 dark:bg-slate-900/75 dark:text-slate-100">
+              <p>{sinhalaText}</p>
+              {!hasSinhalaVoice &&
+                preferences.ttsEngine !== 'openai' &&
+                preferences.ttsEngine !== 'elevenlabs' && (
+                  <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-300">
+                    No Sinhala voice detected in this browser. For free natural Sinhala audio
+                    (Thilini / Sameera), open this app in <strong>Microsoft Edge</strong> or install
+                    the Sinhala speech pack in Windows Settings.
+                  </p>
+                )}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Floating "Read Selection" Action Pill */}
+      {/* Floating "Read Selection" & "Sinhala" Action Pills */}
       {selectionPopover && (
         <div
           style={{
@@ -521,16 +602,25 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
             left: `${selectionPopover.left}px`,
             transform: 'translateX(-50%)',
           }}
-          className="fixed z-50 animate-in fade-in duration-150"
+          className="fixed z-50 flex items-center gap-1.5 animate-in fade-in duration-150"
         >
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={handleReadSelectionClick}
-            className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-lg ring-2 ring-white transition hover:bg-indigo-700 dark:ring-slate-900"
+            className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-lg ring-2 ring-white transition hover:bg-indigo-700 dark:ring-slate-900"
           >
             <Volume2 className="h-3.5 w-3.5" />
             Read Selection
+          </button>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={handleReadInSinhalaClick}
+            className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-lg ring-2 ring-white transition hover:bg-emerald-700 dark:ring-slate-900"
+          >
+            <Languages className="h-3.5 w-3.5" />
+            Sinhala (සිංහල)
           </button>
         </div>
       )}
@@ -643,15 +733,26 @@ export const ReadingView: React.FC<ReadingViewProps> = ({
               });
 
             const playFromHereBtn = (
-              <button
-                type="button"
-                onClick={() => onPlayFromParagraph(para.startChar)}
-                title="Start reading from this paragraph"
-                className="mt-1 inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-500 opacity-70 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 group-hover:opacity-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:border-indigo-700 dark:hover:bg-indigo-950 dark:hover:text-indigo-300 sm:opacity-0"
-              >
-                <Play className="h-3 w-3 fill-current" />
-                <span className="hidden sm:inline">Play</span>
-              </button>
+              <div className="mt-1 flex shrink-0 items-center gap-1 opacity-75 transition group-hover:opacity-100 sm:opacity-0">
+                <button
+                  type="button"
+                  onClick={() => onPlayFromParagraph(para.startChar)}
+                  title="Start reading from this paragraph"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-indigo-700 dark:hover:bg-indigo-950 dark:hover:text-indigo-300"
+                >
+                  <Play className="h-3 w-3 fill-current" />
+                  <span className="hidden sm:inline">Play</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onPlayInSinhala(para.text)}
+                  title="Translate & listen to this paragraph in Sinhala"
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/70"
+                >
+                  <Languages className="h-3 w-3" />
+                  <span>සිං</span>
+                </button>
+              </div>
             );
 
             if (para.isHeading) {
