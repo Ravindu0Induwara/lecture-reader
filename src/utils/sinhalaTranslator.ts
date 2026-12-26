@@ -7,8 +7,9 @@ function preprocessEnglishForSinhala(text: string): string {
   return text
     .replace(/https?:\/\/\S+/gi, '')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/```[a-zA-Z]*\s*/g, '')
-    .replace(/[#*_`~^|\\<>[\]{}]/g, ' ')
+    .replace(/```[\s\S]*?```/g, ' (code example) ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/[#*_~^|\\<>[\]{}]/g, ' ')
     .replace(/\be\.g\.(?:,)?/gi, 'for example,')
     .replace(/\bi\.e\.(?:,)?/gi, 'that is,')
     .replace(/\betc\./gi, 'and so on')

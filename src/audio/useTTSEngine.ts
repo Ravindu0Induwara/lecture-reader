@@ -409,7 +409,8 @@ export function useTTSEngine({
           const audio = new Audio();
           (audio as HTMLAudioElement & { referrerPolicy?: string }).referrerPolicy = 'no-referrer';
           audio.src = ttsUrl;
-          audio.playbackRate = speedRef.current;
+          // Slightly slower pacing (0.92x) makes Sinhala pronunciation clearer to follow
+          audio.playbackRate = Math.max(0.5, Number((speedRef.current * 0.92).toFixed(2)));
           audio.preservesPitch = true;
           audioElRef.current = audio;
 
@@ -443,7 +444,13 @@ export function useTTSEngine({
             if (sessionTokenRef.current !== token) return;
             const nextIdx = chunkIdx + 1;
             if (nextIdx < chunksRef.current.length) {
-              speakChunk(nextIdx, true);
+              const pauseMs = Math.round(220 / Math.max(0.75, speedRef.current));
+              pauseTimerRef.current = window.setTimeout(() => {
+                pauseTimerRef.current = null;
+                if (sessionTokenRef.current === token) {
+                  speakChunk(nextIdx, true);
+                }
+              }, pauseMs);
             } else {
               setStatus('idle');
               statusRef.current = 'idle';
