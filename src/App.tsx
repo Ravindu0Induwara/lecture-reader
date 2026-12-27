@@ -5,6 +5,7 @@ import {
   FolderOpen,
   Headphones,
   LayoutDashboard,
+  MessageSquarePlus,
   Moon,
   Plus,
   SlidersHorizontal,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useTTSEngine } from './audio/useTTSEngine';
 import { AudioPlayerBar } from './components/AudioPlayerBar';
+import { ChatGPTPromptModal } from './components/ChatGPTPromptModal';
 import { DashboardView } from './components/DashboardView';
 import { LectureEditorView, type LectureFormValues } from './components/LectureEditorView';
 import { LibraryView } from './components/LibraryView';
@@ -61,6 +63,14 @@ export function App() {
   const [editorDefaultSubjectId, setEditorDefaultSubjectId] = useState<string | null>(null);
   const [editorDefaultFolderId, setEditorDefaultFolderId] = useState<string | null>(null);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
+  const [isChatGPTModalOpen, setIsChatGPTModalOpen] = useState(false);
+
+  // Request persistent storage so browser doesn't auto-evict IndexedDB notes or cached AI models
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && navigator.storage?.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
+  }, []);
 
   // Load IndexedDB data and preferences on mount
   useEffect(() => {
@@ -586,6 +596,15 @@ export function App() {
           Add Lecture Notes
         </button>
 
+        <button
+          type="button"
+          onClick={() => setIsChatGPTModalOpen(true)}
+          className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+        >
+          <MessageSquarePlus className="h-4 w-4" />
+          Open ChatGPT Prompts
+        </button>
+
         <nav className="mt-5 flex-1 space-y-1">
           <button
             type="button"
@@ -702,6 +721,15 @@ export function App() {
           </span>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsChatGPTModalOpen(true)}
+            className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2 text-emerald-700 dark:text-emerald-300"
+            aria-label="ChatGPT Prompts"
+            title="Open ChatGPT Prompts"
+          >
+            <MessageSquarePlus className="h-4 w-4" />
+          </button>
           <button
             type="button"
             onClick={() => setIsVoiceModalOpen(true)}
@@ -893,6 +921,11 @@ export function App() {
         onClose={() => setIsVoiceModalOpen(false)}
         onUpdatePreferences={updatePreferences}
         onSelectBrowserVoice={handleVoiceChange}
+      />
+
+      <ChatGPTPromptModal
+        isOpen={isChatGPTModalOpen}
+        onClose={() => setIsChatGPTModalOpen(false)}
       />
 
       {/* Mobile Floating Liquid Glass Bottom Navigation */}

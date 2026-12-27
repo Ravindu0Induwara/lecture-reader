@@ -187,6 +187,15 @@ function generateKokoroInWorker(
   });
 }
 
+export function warmupKokoroInBackground(): void {
+  try {
+    const worker = getKokoroWorker();
+    worker.postMessage({ type: 'warmup', id: 0, text: '', voice: 'af_heart' });
+  } catch {
+    // Ignore background warmup errors
+  }
+}
+
 export async function synthesizeNeuralAudio(
   text: string,
   prefs: UserPreferences,

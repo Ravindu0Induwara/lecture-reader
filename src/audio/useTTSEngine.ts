@@ -6,7 +6,12 @@ import {
   parseLectureText,
   sanitizeForSpeech,
 } from '../utils/textParser';
-import { buildAudioCacheKey, sortBrowserVoices, synthesizeNeuralAudio } from './neuralTTS';
+import {
+  buildAudioCacheKey,
+  sortBrowserVoices,
+  synthesizeNeuralAudio,
+  warmupKokoroInBackground,
+} from './neuralTTS';
 import {
   buildGoogleSinhalaTTSUrl,
   buildSinhalaSpeechChunks,
@@ -102,6 +107,13 @@ export function useTTSEngine({
     setSelectedVoiceURIState(preferences.voiceURI);
     voiceURIRef.current = preferences.voiceURI;
   }, [preferences.voiceURI]);
+
+  // Pre-warm Kokoro AI worker in the background when selected so playback starts faster
+  useEffect(() => {
+    if (preferences.ttsEngine === 'kokoro-browser') {
+      warmupKokoroInBackground();
+    }
+  }, [preferences.ttsEngine]);
 
   // Load & smart-sort available SpeechSynthesis voices (Natural/Neural/Google first)
   useEffect(() => {
@@ -246,8 +258,8 @@ export function useTTSEngine({
   const prefetchAhead = useCallback(
     async (startIdx: number, token: number) => {
       if (prefsRef.current.ttsEngine === 'browser') return;
-      // Sequentially pre-buffer up to 3 chunks ahead so transitions have zero gap
-      for (let offset = 1; offset <= 3; offset++) {
+      // Sequentially pre-buffer up to 4 chunks ahead so transitions have zero gap
+      for (let offset = 1; offset <= 4; offset++) {
         if (sessionTokenRef.current !== token) return;
         const nextChunk = chunksRef.current[startIdx + offset];
         if (!nextChunk) return;

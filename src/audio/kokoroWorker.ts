@@ -9,31 +9,17 @@ if (env.backends?.onnx?.wasm) {
 
 let ttsPromise: Promise<KokoroTTS> | null = null;
 
-async function detectDevice(): Promise<{ device: 'webgpu' | 'wasm'; dtype: 'fp32' | 'q8' }> {
-  try {
-    const nav = self.navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown | null> } };
-    if (nav.gpu) {
-      const adapter = await nav.gpu.requestAdapter();
-      if (adapter) return { device: 'webgpu', dtype: 'fp32' };
-    }
-  } catch {
-    // Fallback to WASM
-  }
-  return { device: 'wasm', dtype: 'q8' };
-}
-
 async function getTTS(): Promise<KokoroTTS> {
   if (!ttsPromise) {
     ttsPromise = (async () => {
-      const { device, dtype } = await detectDevice();
       self.postMessage({
         type: 'progress',
         progress: 1,
-        status: `Loading AI voice (${device.toUpperCase()}, one-time)...`,
+        status: 'Loading AI voice (q8 WASM, one-time)...',
       });
       const instance = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
-        dtype,
-        device,
+        dtype: 'q8',
+        device: 'wasm',
         progress_callback: (ev: { status?: string; progress?: number; file?: string }) => {
           if (typeof ev.progress === 'number') {
             self.postMessage({
@@ -54,13 +40,22 @@ async function getTTS(): Promise<KokoroTTS> {
   return ttsPromise;
 }
 
-self.onmessage = async (event: MessageEvent<{ id: number; text: string; voice: string }>) => {
-  const { id, text, voice } = event.data;
+self.onmessage = async (
+  event: MessageEvent<{ type?: 'warmup'; id: number; text: string; voice: string }>
+) => {
+  const { type, id, text, voice } = event.data;
+  if (type === 'warmup') {
+    getTTS().catch(() => {});
+    return;
+  }
+
   try {
     const tts = await getTTS();
     self.postMessage({ type: 'progress', progress: 100, status: 'Synthesizing speech...' });
+    // Generate at 0.94x speed for clearer, more articulate lecturer-style pronunciation
     const rawAudio = await tts.generate(text, {
       voice: (voice || 'af_heart') as keyof typeof tts.voices,
+      speed: 0.94,
     });
     const blob = rawAudio.toBlob();
     self.postMessage({ type: 'result', id, blob });
