@@ -9,29 +9,59 @@ if (env.backends?.onnx?.wasm) {
 
 let ttsPromise: Promise<KokoroTTS> | null = null;
 
+async function detectDevice(): Promise<{ device: 'webgpu' | 'wasm'; dtype: 'fp32' | 'q8' }> {
+  try {
+    const isMobile = /iPhone|iPad|iPod|Android/i.test(self.navigator.userAgent || '');
+    const nav = self.navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown | null> } };
+    if (!isMobile && nav.gpu) {
+      const adapter = await nav.gpu.requestAdapter();
+      if (adapter) return { device: 'webgpu', dtype: 'fp32' };
+    }
+  } catch {
+    // Fallback to WASM
+  }
+  return { device: 'wasm', dtype: 'q8' };
+}
+
+async function loadModelWithConfig(
+  device: 'webgpu' | 'wasm',
+  dtype: 'fp32' | 'q8'
+): Promise<KokoroTTS> {
+  self.postMessage({
+    type: 'progress',
+    progress: 1,
+    status: `Loading AI voice (${device.toUpperCase()})...`,
+  });
+  const instance = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
+    dtype,
+    device,
+    progress_callback: (ev: { status?: string; progress?: number; file?: string }) => {
+      if (typeof ev.progress === 'number') {
+        self.postMessage({
+          type: 'progress',
+          progress: Math.max(1, Math.round(ev.progress)),
+          status: ev.file ? `Downloading ${ev.file}` : 'Downloading AI voice model...',
+        });
+      }
+    },
+  });
+  self.postMessage({ type: 'progress', progress: 100, status: 'AI voice model ready' });
+  return instance;
+}
+
 async function getTTS(): Promise<KokoroTTS> {
   if (!ttsPromise) {
     ttsPromise = (async () => {
-      self.postMessage({
-        type: 'progress',
-        progress: 1,
-        status: 'Loading AI voice (q8 WASM, one-time)...',
-      });
-      const instance = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
-        dtype: 'q8',
-        device: 'wasm',
-        progress_callback: (ev: { status?: string; progress?: number; file?: string }) => {
-          if (typeof ev.progress === 'number') {
-            self.postMessage({
-              type: 'progress',
-              progress: Math.max(1, Math.round(ev.progress)),
-              status: ev.file ? `Downloading ${ev.file}` : 'Downloading AI voice model...',
-            });
-          }
-        },
-      });
-      self.postMessage({ type: 'progress', progress: 100, status: 'AI voice model ready' });
-      return instance;
+      const { device, dtype } = await detectDevice();
+      try {
+        return await loadModelWithConfig(device, dtype);
+      } catch (err) {
+        if (device === 'webgpu') {
+          // Automatic fallback to q8 WASM if WebGPU fails on this GPU
+          return await loadModelWithConfig('wasm', 'q8');
+        }
+        throw err;
+      }
     })().catch((err) => {
       ttsPromise = null;
       throw err;
@@ -52,7 +82,6 @@ self.onmessage = async (
   try {
     const tts = await getTTS();
     self.postMessage({ type: 'progress', progress: 100, status: 'Synthesizing speech...' });
-    // Generate at 0.94x speed for clearer, more articulate lecturer-style pronunciation
     const rawAudio = await tts.generate(text, {
       voice: (voice || 'af_heart') as keyof typeof tts.voices,
       speed: 0.94,
