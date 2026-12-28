@@ -131,18 +131,37 @@ export const ChatGPTPromptModal: React.FC<ChatGPTPromptModalProps> = ({ isOpen, 
 
   const selectedPrompt = STUDY_PROMPTS.find((p) => p.id === selectedId) || STUDY_PROMPTS[0];
 
-  const handleOpenChatGPT = (promptObj: StudyPromptOption) => {
-    // Also copy to clipboard in case the user wants to paste manually
+  const copyTextReliably = (text: string) => {
     if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(promptObj.prompt).catch(() => {});
+      navigator.clipboard.writeText(text).catch(() => {});
     }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch {
+      // Ignore fallback copy errors
+    }
+  };
+
+  const handleOpenChatGPT = (promptObj: StudyPromptOption) => {
+    setSelectedId(promptObj.id);
+    copyTextReliably(promptObj.prompt);
+    setCopiedId(promptObj.id);
+    window.setTimeout(() => setCopiedId(null), 1800);
+
     const url = `https://chatgpt.com/?q=${encodeURIComponent(promptObj.prompt)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const handleCopyPrompt = async (promptObj: StudyPromptOption) => {
-    if (!navigator.clipboard?.writeText) return;
-    await navigator.clipboard.writeText(promptObj.prompt).catch(() => {});
+    copyTextReliably(promptObj.prompt);
     setCopiedId(promptObj.id);
     window.setTimeout(() => setCopiedId(null), 1800);
   };
@@ -179,32 +198,67 @@ export const ChatGPTPromptModal: React.FC<ChatGPTPromptModalProps> = ({ isOpen, 
           {STUDY_PROMPTS.map((item) => {
             const active = item.id === selectedId;
             return (
-              <button
+              <div
                 key={item.id}
-                type="button"
                 onClick={() => setSelectedId(item.id)}
-                className={`flex flex-col items-start rounded-2xl border p-4 text-left transition ${
+                className={`flex cursor-pointer flex-col justify-between rounded-2xl border p-4 text-left transition ${
                   active
                     ? 'border-emerald-500 bg-emerald-50/70 ring-1 ring-emerald-500/30 dark:border-emerald-500 dark:bg-emerald-950/40'
                     : 'border-slate-200 bg-white/60 hover:bg-white/90 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10'
                 }`}
               >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                    {item.id === 'lecturer' && <BookOpen className="h-3.5 w-3.5" />}
-                    {item.id === 'exam' && <GraduationCap className="h-3.5 w-3.5" />}
-                    {item.id === 'short-note' && <FileText className="h-3.5 w-3.5" />}
-                    {item.id === 'ict-qa' && <HelpCircle className="h-3.5 w-3.5" />}
-                    {item.badge}
-                  </span>
+                <div>
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                      {item.id === 'lecturer' && <BookOpen className="h-3.5 w-3.5" />}
+                      {item.id === 'exam' && <GraduationCap className="h-3.5 w-3.5" />}
+                      {item.id === 'short-note' && <FileText className="h-3.5 w-3.5" />}
+                      {item.id === 'ict-qa' && <HelpCircle className="h-3.5 w-3.5" />}
+                      {item.badge}
+                    </span>
+                  </div>
+                  <h3 className="mt-2 text-sm font-bold text-slate-900 dark:text-white">
+                    {item.title}
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    {item.subtitle}
+                  </p>
                 </div>
-                <h3 className="mt-2 text-sm font-bold text-slate-900 dark:text-white">
-                  {item.title}
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  {item.subtitle}
-                </p>
-              </button>
+
+                <div className="mt-3 flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleCopyPrompt(item);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white/80 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 dark:border-white/10 dark:bg-slate-900/70 dark:text-slate-300"
+                  >
+                    {copiedId === item.id ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-500" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        Copy
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleOpenChatGPT(item);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-emerald-700"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    Open ChatGPT
+                  </button>
+                </div>
+              </div>
             );
           })}
         </div>
