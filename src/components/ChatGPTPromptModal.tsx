@@ -1,8 +1,20 @@
 import React, { useState } from 'react';
-import { BookOpen, Check, Copy, ExternalLink, GraduationCap, Sparkles, X } from 'lucide-react';
+import {
+  BookOpen,
+  Check,
+  Copy,
+  ExternalLink,
+  FileText,
+  GraduationCap,
+  HelpCircle,
+  Sparkles,
+  X,
+} from 'lucide-react';
+
+export type StudyPromptId = 'lecturer' | 'exam' | 'short-note' | 'ict-qa';
 
 export interface StudyPromptOption {
-  id: 'lecturer' | 'exam';
+  id: StudyPromptId;
   title: string;
   subtitle: string;
   badge: string;
@@ -90,6 +102,20 @@ Explain only the provided examination content. Do not introduce unrelated topics
 
 Final Goal: Help me understand examination questions deeply and remember their important answers so I can independently reproduce them during my university examination. Teach me to understand and remember, not just listen and recognize the answers.`,
   },
+  {
+    id: 'short-note',
+    title: 'Create Short Notes from Lecture Slides',
+    subtitle: 'Summarizes slides with key points, definitions, formulas, and section summaries.',
+    badge: 'Prompt 3 · Short Note',
+    prompt: `Please create a short note based on the following slides. Ensure that all key points, definitions, formulas, and examples are included. Each section should be briefly summarized without omitting important details, and make sure to cover every part of the content, including any diagrams, equations. Add a brief summary at the end of each section to reinforce understanding. The note should be clear and easy to understand, with headings to organize the information by topic. need to be short and fast read and clearly understand concepts.`,
+  },
+  {
+    id: 'ict-qa',
+    title: 'Short Answers for University ICT Questions',
+    subtitle: 'Fast, concise, exam-ready answers tailored for university ICT students.',
+    badge: 'Prompt 4 · ICT Q&A',
+    prompt: `i am a university ict student. i will ask question give me short answers for all questions`,
+  },
 ];
 
 interface ChatGPTPromptModalProps {
@@ -98,7 +124,7 @@ interface ChatGPTPromptModalProps {
 }
 
 export const ChatGPTPromptModal: React.FC<ChatGPTPromptModalProps> = ({ isOpen, onClose }) => {
-  const [selectedId, setSelectedId] = useState<'lecturer' | 'exam'>('lecturer');
+  const [selectedId, setSelectedId] = useState<StudyPromptId>('lecturer');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   if (!isOpen) return null;
@@ -165,11 +191,10 @@ export const ChatGPTPromptModal: React.FC<ChatGPTPromptModalProps> = ({ isOpen, 
               >
                 <div className="flex w-full items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                    {item.id === 'lecturer' ? (
-                      <BookOpen className="h-3.5 w-3.5" />
-                    ) : (
-                      <GraduationCap className="h-3.5 w-3.5" />
-                    )}
+                    {item.id === 'lecturer' && <BookOpen className="h-3.5 w-3.5" />}
+                    {item.id === 'exam' && <GraduationCap className="h-3.5 w-3.5" />}
+                    {item.id === 'short-note' && <FileText className="h-3.5 w-3.5" />}
+                    {item.id === 'ict-qa' && <HelpCircle className="h-3.5 w-3.5" />}
                     {item.badge}
                   </span>
                 </div>
