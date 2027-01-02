@@ -10,6 +10,7 @@ import {
   Plus,
   SlidersHorizontal,
   Sun,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import { useTTSEngine } from './audio/useTTSEngine';
@@ -23,6 +24,7 @@ import { VoiceSettingsModal } from './components/VoiceSettingsModal';
 import {
   DEFAULT_PREFERENCES,
   SUBJECT_COLORS,
+  clearAllSubjectsAndLectures,
   deleteLectureById,
   deleteSubfolderById,
   deleteSubjectAndLectures,
@@ -64,6 +66,7 @@ export function App() {
   const [editorDefaultFolderId, setEditorDefaultFolderId] = useState<string | null>(null);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [isChatGPTModalOpen, setIsChatGPTModalOpen] = useState(false);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   // Request persistent storage so browser doesn't auto-evict IndexedDB notes or cached AI models
   useEffect(() => {
@@ -556,6 +559,19 @@ export function App() {
     [subjects, subfolders, lectures]
   );
 
+  const handleClearAllData = useCallback(async () => {
+    tts.stop();
+    await clearAllSubjectsAndLectures();
+    setSubjects([]);
+    setSubfolders([]);
+    setLectures([]);
+    setSelectedSubjectId(null);
+    setSelectedFolderId(null);
+    setReadingLectureId(null);
+    setConfirmClearAll(false);
+    setCurrentView('dashboard');
+  }, [tts]);
+
   const readingLecture = useMemo(() => {
     if (readingLectureId) {
       return lectures.find((l) => l.id === readingLectureId) || null;
@@ -737,6 +753,38 @@ export function App() {
               />
             </label>
           </div>
+          {confirmClearAll ? (
+            <div className="flex items-center justify-between gap-1.5 rounded-xl border border-rose-300/70 bg-rose-50/80 px-2.5 py-1.5 text-xs dark:border-rose-800/60 dark:bg-rose-950/50">
+              <span className="font-medium text-rose-700 dark:text-rose-300">Clear all?</span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={handleClearAllData}
+                  className="rounded-lg bg-rose-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-rose-700"
+                >
+                  Yes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearAll(false)}
+                  className="rounded-lg px-2 py-0.5 text-[11px] text-slate-600 hover:bg-white/60 dark:text-slate-300"
+                >
+                  No
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmClearAll(true)}
+              disabled={subjects.length === 0 && lectures.length === 0}
+              title="Remove all subjects, subfolders, and lecture notes"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200/70 bg-rose-50/40 px-2.5 py-1.5 text-xs font-medium text-rose-600 transition hover:bg-rose-100/70 disabled:opacity-40 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-400 dark:hover:bg-rose-950/60"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Clear All Data
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setIsVoiceModalOpen(true)}
@@ -923,18 +971,18 @@ export function App() {
         )}
 
         <footer className="mx-auto mt-10 max-w-6xl space-y-3 border-t border-slate-200/70 pt-4 text-center text-xs text-slate-400 dark:border-slate-800/80 dark:text-slate-500">
-          <div className="flex items-center justify-center gap-2 md:hidden">
+          <div className="flex flex-wrap items-center justify-center gap-2 md:hidden">
             <button
               type="button"
               onClick={handleExportBackup}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/60 bg-white/65 px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-white/90 dark:border-white/10 dark:bg-white/10 dark:text-slate-200"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/60 bg-white/65 px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-white/90 dark:border-white/10 dark:bg-white/10 dark:text-slate-200"
             >
               <Download className="h-3.5 w-3.5" />
-              Backup Notes
+              Backup
             </button>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/60 bg-white/65 px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-white/90 dark:border-white/10 dark:bg-white/10 dark:text-slate-200">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/60 bg-white/65 px-3 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-white/90 dark:border-white/10 dark:bg-white/10 dark:text-slate-200">
               <Upload className="h-3.5 w-3.5" />
-              Restore Notes
+              Restore
               <input
                 type="file"
                 accept="application/json,.json"
@@ -942,6 +990,35 @@ export function App() {
                 className="hidden"
               />
             </label>
+            {confirmClearAll ? (
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs dark:border-rose-800 dark:bg-rose-950/60">
+                <span className="font-medium text-rose-700 dark:text-rose-300">Clear all?</span>
+                <button
+                  type="button"
+                  onClick={handleClearAllData}
+                  className="rounded-lg bg-rose-600 px-2 py-0.5 text-[11px] font-semibold text-white"
+                >
+                  Yes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearAll(false)}
+                  className="rounded-lg px-2 py-0.5 text-[11px] text-slate-600 dark:text-slate-300"
+                >
+                  No
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClearAll(true)}
+                disabled={subjects.length === 0 && lectures.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200/80 bg-rose-50/70 px-3 py-2 text-xs font-semibold text-rose-600 shadow-xs transition disabled:opacity-40 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-400"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Clear All
+              </button>
+            )}
           </div>
           <div>
             Lecture Reader — Developed by{' '}
