@@ -858,16 +858,38 @@ export function App() {
           />
         )}
 
-        <footer className="mx-auto mt-10 max-w-6xl border-t border-slate-200/70 pt-4 text-center text-xs text-slate-400 dark:border-slate-800/80 dark:text-slate-500">
-          Lecture Reader — Developed by{' '}
-          <a
-            href="https://github.com/Ravindu0Induwara"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-semibold text-slate-600 transition hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400"
-          >
-            Ravindu Induwara
-          </a>
+        <footer className="mx-auto mt-10 max-w-6xl space-y-3 border-t border-slate-200/70 pt-4 text-center text-xs text-slate-400 dark:border-slate-800/80 dark:text-slate-500">
+          <div className="flex items-center justify-center gap-2 md:hidden">
+            <button
+              type="button"
+              onClick={handleExportBackup}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/60 bg-white/65 px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-white/90 dark:border-white/10 dark:bg-white/10 dark:text-slate-200"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Backup Notes
+            </button>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/60 bg-white/65 px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-white/90 dark:border-white/10 dark:bg-white/10 dark:text-slate-200">
+              <Upload className="h-3.5 w-3.5" />
+              Restore Notes
+              <input
+                type="file"
+                accept="application/json,.json"
+                onChange={handleImportBackup}
+                className="hidden"
+              />
+            </label>
+          </div>
+          <div>
+            Lecture Reader — Developed by{' '}
+            <a
+              href="https://github.com/Ravindu0Induwara"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-slate-600 transition hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400"
+            >
+              Ravindu Induwara
+            </a>
+          </div>
         </footer>
       </main>
 
