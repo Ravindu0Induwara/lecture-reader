@@ -465,31 +465,95 @@ export function App() {
         const importedFolders = Array.isArray(data.subfolders) ? data.subfolders : [];
         const importedLectures = Array.isArray(data.lectures) ? data.lectures : [];
 
-        for (const s of importedSubjects) await saveSubject(s);
-        for (const f of importedFolders) await saveSubfolder(f);
-        for (const l of importedLectures) await saveLecture(l);
+        // 1. Merge subjects by ID or normalized name (prevents duplicate subjects across devices/resets)
+        const subjectIdMap = new Map<string, string>();
+        const mergedSubjects = [...subjects];
+        const subjectByName = new Map<string, Subject>();
+        mergedSubjects.forEach((s) => subjectByName.set(s.name.trim().toLowerCase(), s));
 
-        // Merge into state without duplicates
-        setSubjects((prev) => {
-          const map = new Map(prev.map((s) => [s.id, s]));
-          importedSubjects.forEach((s) => map.set(s.id, s));
-          return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-        });
-        setSubfolders((prev) => {
-          const map = new Map(prev.map((f) => [f.id, f]));
-          importedFolders.forEach((f) => map.set(f.id, f));
-          return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-        });
-        setLectures((prev) => {
-          const map = new Map(prev.map((l) => [l.id, l]));
-          importedLectures.forEach((l) => map.set(l.id, l));
-          return Array.from(map.values());
-        });
+        for (const s of importedSubjects) {
+          const normName = s.name.trim().toLowerCase();
+          const existing =
+            mergedSubjects.find((ex) => ex.id === s.id) || subjectByName.get(normName);
+          if (existing) {
+            subjectIdMap.set(s.id, existing.id);
+          } else {
+            await saveSubject(s);
+            mergedSubjects.push(s);
+            subjectByName.set(normName, s);
+            subjectIdMap.set(s.id, s.id);
+          }
+        }
+
+        // 2. Merge subfolders by ID or (remapped subjectId + normalized name)
+        const folderIdMap = new Map<string, string>();
+        const mergedFolders = [...subfolders];
+
+        for (const f of importedFolders) {
+          const targetSubjectId = subjectIdMap.get(f.subjectId) || f.subjectId;
+          const normName = f.name.trim().toLowerCase();
+          const existing = mergedFolders.find(
+            (ex) =>
+              ex.id === f.id ||
+              (ex.subjectId === targetSubjectId && ex.name.trim().toLowerCase() === normName)
+          );
+          if (existing) {
+            folderIdMap.set(f.id, existing.id);
+          } else {
+            const remappedFolder: Subfolder = { ...f, subjectId: targetSubjectId };
+            await saveSubfolder(remappedFolder);
+            mergedFolders.push(remappedFolder);
+            folderIdMap.set(f.id, remappedFolder.id);
+          }
+        }
+
+        // 3. Merge lectures using remapped subjectId & folderId, deduplicating by ID or title+number
+        const mergedLectures = [...lectures];
+        for (const l of importedLectures) {
+          const targetSubjectId = subjectIdMap.get(l.subjectId) || l.subjectId;
+          const targetFolderId = l.folderId ? folderIdMap.get(l.folderId) || l.folderId : null;
+          const remappedLecture: Lecture = {
+            ...l,
+            subjectId: targetSubjectId,
+            folderId: targetFolderId,
+          };
+
+          const existingIdx = mergedLectures.findIndex(
+            (ex) =>
+              ex.id === remappedLecture.id ||
+              (ex.subjectId === targetSubjectId &&
+                ex.title.trim().toLowerCase() === remappedLecture.title.trim().toLowerCase() &&
+                (ex.lectureNumber || '').trim().toLowerCase() ===
+                  (remappedLecture.lectureNumber || '').trim().toLowerCase())
+          );
+
+          if (existingIdx >= 0) {
+            const existing = mergedLectures[existingIdx];
+            const updated: Lecture = {
+              ...remappedLecture,
+              id: existing.id,
+              lastPositionChar: Math.max(existing.lastPositionChar, remappedLecture.lastPositionChar),
+              lastPositionSeconds: Math.max(
+                existing.lastPositionSeconds,
+                remappedLecture.lastPositionSeconds
+              ),
+            };
+            await saveLecture(updated);
+            mergedLectures[existingIdx] = updated;
+          } else {
+            await saveLecture(remappedLecture);
+            mergedLectures.push(remappedLecture);
+          }
+        }
+
+        setSubjects(mergedSubjects.sort((a, b) => a.name.localeCompare(b.name)));
+        setSubfolders(mergedFolders.sort((a, b) => a.name.localeCompare(b.name)));
+        setLectures(mergedLectures);
       } catch {
         alert('Invalid backup file. Please select a valid Lecture Reader .json backup.');
       }
     },
-    []
+    [subjects, subfolders, lectures]
   );
 
   const readingLecture = useMemo(() => {
